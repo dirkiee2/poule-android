@@ -1,12 +1,17 @@
 package nl.tweededivisiepoule.app
 
+import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,14 +26,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import nl.tweededivisiepoule.app.data.PouleState
 import nl.tweededivisiepoule.app.data.SessieBeheer
 import nl.tweededivisiepoule.app.data.SessieFase
+import nl.tweededivisiepoule.app.data.widgetGegevens
+import nl.tweededivisiepoule.app.fout.Foutmelder
 import nl.tweededivisiepoule.app.kern.PouleInstellingen
 import nl.tweededivisiepoule.app.kern.PouleKern
+import nl.tweededivisiepoule.app.melding.LinkVerzoek
+import nl.tweededivisiepoule.app.melding.Meldingen
+import nl.tweededivisiepoule.app.melding.Registratie
 import nl.tweededivisiepoule.app.ui.AppShell
 import nl.tweededivisiepoule.app.ui.HoofdTab
 import nl.tweededivisiepoule.app.ui.KoppelScherm
@@ -36,10 +53,29 @@ import nl.tweededivisiepoule.app.ui.LoginScherm
 import nl.tweededivisiepoule.app.ui.theme.PouleAccent
 import nl.tweededivisiepoule.app.ui.theme.PouleThemaStand
 import nl.tweededivisiepoule.app.ui.theme.PouleTheme
+import nl.tweededivisiepoule.app.widget.WidgetOpslag
 
+@OptIn(FlowPreview::class)
 class MainActivity : ComponentActivity() {
+    /** Wat een aangetikte melding, widget of link wil openen; AppShell voert het uit en maakt het weer leeg. */
+    private var verzoek by mutableStateOf<LinkVerzoek?>(null)
+
+    private fun leesVerzoek(intent: Intent?): LinkVerzoek? {
+        intent ?: return null
+        intent.getStringExtra(Meldingen.EXTRA_URL)?.let { return LinkVerzoek.vanLink(it) }
+        return LinkVerzoek.vanUri(intent.data)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        leesVerzoek(intent)?.let { verzoek = it }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Foutmelder.installeer(applicationContext)
+        Meldingen.maakKanalen(applicationContext)
+        if (savedInstanceState == null) verzoek = leesVerzoek(intent)
         enableEdgeToEdge()
 
         val prefs = getSharedPreferences("poule_voorkeuren", Context.MODE_PRIVATE)
@@ -126,6 +162,41 @@ class MainActivity : ComponentActivity() {
                             onDispose { pouleState.stop() }
                         }
 
+                        // Meldingen: de eerste keer om toestemming vragen, daarna dit toestel aanmelden
+                        val toestemming = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+                            scope.launch { Registratie.bijwerken(applicationContext, fase.naam) }
+                        }
+                        LaunchedEffect(fase.naam, fase.proef) {
+                            if (fase.proef) return@LaunchedEffect
+                            if (Build.VERSION.SDK_INT >= 33 && !Meldingen.toegestaan(applicationContext) &&
+                                !prefs.getBoolean("meldingGevraagd", false)
+                            ) {
+                                prefs.edit().putBoolean("meldingGevraagd", true).apply()
+                                toestemming.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                Registratie.bijwerken(applicationContext, fase.naam)
+                            }
+                        }
+                        // Terug in de app (misschien meldingen aangezet in de instellingen): opnieuw aanmelden
+                        LifecycleResumeEffect(fase.naam, fase.proef) {
+                            if (!fase.proef) scope.launch { Registratie.bijwerken(applicationContext, fase.naam) }
+                            onPauseOrDispose {}
+                        }
+                        // Widgets op het startscherm bijwerken als er iets verandert (niet in de proefmodus)
+                        LaunchedEffect(pouleState, fase.proef) {
+                            if (fase.proef) return@LaunchedEffect
+                            snapshotFlow { listOf<Any?>(pouleState.geladen, pouleState.rondes, pouleState.voorspellingen, pouleState.predStatus, pouleState.liveStanden, pouleState.liveFs, pouleState.tikMs / 60_000L) }
+                                .debounce(1_500)
+                                .collectLatest {
+                                    val g = withContext(Dispatchers.Default) { runCatching { pouleState.widgetGegevens() }.getOrNull() }
+                                    if (g != null) WidgetOpslag.bewaar(applicationContext, g)
+                                }
+                        }
+                        // Liep de app de vorige keer vast? Dan nu de melding naar de beheerder sturen
+                        LaunchedEffect(pouleState.hulpUrl, fase.proef) {
+                            if (!fase.proef) Foutmelder.verstuur(pouleState.hulpUrl)
+                        }
+
                         // Sync profielthema zodra Firestore profiel geladen is (alleen als profiel iets anders heeft)
                         LaunchedEffect(pouleState.mijnProfiel.theme, pouleState.mijnProfiel.accent, pouleState.mijnProfiel.startTab) {
                             if (!fase.proef && pouleState.geladen) {
@@ -166,6 +237,8 @@ class MainActivity : ComponentActivity() {
                                 scope.launch { sessie.zetClaudeMagNaam(aan) }
                             },
                             onUitloggen = { sessie.uitloggen() },
+                            verzoek = verzoek,
+                            onVerzoekKlaar = { verzoek = null },
                         )
                     }
                 }

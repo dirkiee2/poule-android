@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Pushmeldingen (Android 13+) en het live scorebord als Live Update (Android 16) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -15,12 +18,77 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- poule://ronde?r=9 en dergelijke: widgets en het live scorebord -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="poule" />
+            </intent-filter>
         </activity>
+
+        <service
+            android:name=".melding.PouleBerichtDienst"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".melding.LaterOntvanger"
+            android:exported="false" />
+
+        <!-- Widgets op het startscherm (Jetpack Glance) -->
+        <receiver
+            android:name=".widget.VolgendeRondeOntvanger"
+            android:exported="true"
+            android:label="@string/widget_volgende_naam">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_volgende" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.StandOntvanger"
+            android:exported="true"
+            android:label="@string/widget_stand_naam">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_stand" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.WvddOntvanger"
+            android:exported="true"
+            android:label="@string/widget_wvdd_naam">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_wvdd" />
+        </receiver>
+
+        <!-- Voor meldingen die Android zelf laat zien (oudere server): ons icoon en kanaal -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_melding" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="algemeen" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

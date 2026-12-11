@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
+import nl.tweededivisiepoule.app.fout.Foutmelder
 
 /** Een pagina die over de tabbladen heen schuift (met terugknop). */
 sealed interface Pagina {
@@ -64,6 +65,7 @@ class Navigatie {
     val boven: Pagina? get() = stapel.lastOrNull()
 
     fun open(p: Pagina) {
+        Foutmelder.stap("pagina $p")
         zoekOpen = false
         sluitAlleVensters()
         if (stapel.lastOrNull() != p) stapel.add(p)
@@ -78,6 +80,7 @@ class Navigatie {
 
     /** Opent een venster; vanuit een open venster komt het erbovenop en brengt "terug" je weer terug. */
     fun toon(v: Venster) {
+        Foutmelder.stap("venster $v")
         venster?.let { if (it != v) vensterStapel.add(it) }
         venster = v
     }
@@ -94,6 +97,7 @@ class Navigatie {
 
     /** Terug naar een tabblad (alle pagina's dicht). */
     fun tab(t: HoofdTab) {
+        Foutmelder.stap("tabblad ${t.id}")
         stapel.clear()
         sluitAlleVensters()
         zoekOpen = false
@@ -102,6 +106,7 @@ class Navigatie {
 
     /** Naar een ronde op het tabblad Ronde. */
     fun ronde(r: Int) {
+        Foutmelder.stap("ronde $r")
         stapel.clear()
         sluitAlleVensters()
         zoekOpen = false

@@ -1,7 +1,10 @@
 package nl.tweededivisiepoule.app.ui
 
+import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -73,11 +76,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import nl.tweededivisiepoule.app.data.PouleState
 import nl.tweededivisiepoule.app.kern.PouleInstellingen
+import nl.tweededivisiepoule.app.melding.Meldingen
+import nl.tweededivisiepoule.app.melding.Registratie
 import nl.tweededivisiepoule.app.model.MeldingVoorkeuren
 import nl.tweededivisiepoule.app.ui.theme.PouleAccent
 import nl.tweededivisiepoule.app.ui.theme.PouleThemaStand
@@ -409,11 +415,7 @@ fun InstellingenScherm(
                     scope.launch { runCatching { state.slaProfielVeldenOp(mapOf("notif" to nieuw.alsMap())) } }
                 }
                 InstellingenKaart(titel = "Meldingen") {
-                    Text(
-                        text = "Pushmeldingen op dit toestel worden in fase 3 aangesloten. Je voorkeuren hieronder gelden direct voor al je apparaten.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    MeldingenStatus(proef = state.proef, speler = state.ik)
                     SchakelRij("Herinneringen vóór de aftrap", null, n.herinnering) { updateNotif(n.copy(herinnering = it)) }
                     SchakelRij("Live doelpunten · Wedstrijd van de Dag", null, n.doelpuntenWvdd) { updateNotif(n.copy(doelpuntenWvdd = it)) }
                     SchakelRij("Live doelpunten · Alle wedstrijden", null, n.doelpunten) { updateNotif(n.copy(doelpunten = it)) }
@@ -605,3 +607,59 @@ private fun ClubOptieRij(
         }
     }
 }
+
+/**
+ * Staan meldingen aan op dit toestel? Zo niet: een knop om ze aan te zetten (toestemming vragen, of anders de
+ * Android-instellingen van de app openen). Plus de schakelaar voor het live scorebord op het vergrendelscherm.
+ */
+@Composable
+private fun MeldingenStatus(proef: Boolean, speler: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var aan by remember { mutableStateOf(Meldingen.toegestaan(context)) }
+    var scorebord by remember { mutableStateOf(Registratie.scorebordAan(context)) }
+    LifecycleResumeEffect(Unit) {
+        aan = Meldingen.toegestaan(context)
+        onPauseOrDispose {}
+    }
+    val vraag = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        aan = Meldingen.toegestaan(context)
+        if (ok && !proef) scope.launch { Registratie.bijwerken(context, speler) }
+        if (!ok) openMeldingInstellingen(context)
+    }
+    if (aan) {
+        Text(
+            text = "Meldingen staan aan op dit toestel. Wat je hieronder kiest, geldt voor al je toestellen.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    } else {
+        Text(
+            text = "Meldingen staan uit op dit toestel. Zet ze aan om herinneringen en doelpunten te krijgen.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FilledTonalButton(onClick = {
+            if (Build.VERSION.SDK_INT >= 33) vraag.launch(Manifest.permission.POST_NOTIFICATIONS) else openMeldingInstellingen(context)
+        }) { Text("Meldingen aanzetten") }
+    }
+    SchakelRij(
+        "Live scorebord op het vergrendelscherm",
+        "Tussenstanden en jouw punten op speeldagen, zonder geluid.",
+        scorebord,
+    ) { nieuw ->
+        scorebord = nieuw
+        scope.launch { Registratie.zetScorebord(context, nieuw) }
+    }
+}
+
+private fun openMeldingInstellingen(context: android.content.Context) {
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+}
+

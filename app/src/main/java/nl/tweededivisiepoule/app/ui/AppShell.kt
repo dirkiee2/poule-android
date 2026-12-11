@@ -7,11 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +26,7 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -38,16 +34,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +64,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import nl.tweededivisiepoule.app.data.PouleState
 import nl.tweededivisiepoule.app.data.liveBalkInfo
+import nl.tweededivisiepoule.app.fout.Foutmelder
 import nl.tweededivisiepoule.app.kern.PouleInstellingen
+import nl.tweededivisiepoule.app.melding.LinkVerzoek
 import nl.tweededivisiepoule.app.model.Tijd
 import nl.tweededivisiepoule.app.ui.theme.PouleAccent
 import nl.tweededivisiepoule.app.ui.theme.PouleThemaStand
@@ -98,6 +103,8 @@ fun AppShell(
     onUitloggen: () -> Unit,
     initieelTab: HoofdTab = startTab,
     initieelInstellingenOpen: Boolean = false,
+    verzoek: LinkVerzoek? = null,
+    onVerzoekKlaar: () -> Unit = {},
 ) {
     var actiefTab by rememberSaveable { mutableStateOf(initieelTab) }
     var gekozenRonde by rememberSaveable(state.geladen) { mutableIntStateOf(state.startRonde()) }
@@ -108,6 +115,31 @@ fun AppShell(
     nav.naarRonde = { r ->
         gekozenRonde = r
         actiefTab = HoofdTab.RONDE
+    }
+
+    // Aangetikte melding, widget of link: het juiste tabblad, de ronde en eventueel een venster openen
+    LaunchedEffect(verzoek) {
+        val v = verzoek ?: return@LaunchedEffect
+        instellingenOpen = false
+        val r = v.ronde
+        if (r != null) nav.ronde(r) else nav.tab(HoofdTab.voorId(v.tab))
+        when {
+            v.terugblik != null -> nav.toon(Venster.Terugblik(v.terugblik))
+            v.voorbeschouwing != null -> nav.toon(Venster.Voorbeschouwing(v.voorbeschouwing))
+            v.prijzen != null -> nav.toon(Venster.Prijzen(v.prijzen))
+        }
+        onVerzoekKlaar()
+    }
+
+    // De vorige keer liep de app vast: één keer sorry zeggen (de melding gaat vanzelf naar de beheerder)
+    var excuus by remember { mutableStateOf(Foutmelder.vorigeKeerVastgelopen) }
+    if (excuus) {
+        AlertDialog(
+            onDismissRequest = { excuus = false; Foutmelder.excuusGezien() },
+            confirmButton = { TextButton(onClick = { excuus = false; Foutmelder.excuusGezien() }) { Text("Oké") } },
+            title = { Text("Sorry, de app liep vast") },
+            text = { Text("Dit is automatisch gemeld aan de beheerder, samen met wat je aan het doen was.") },
+        )
     }
 
     if (instellingenOpen) {
@@ -200,7 +232,7 @@ fun AppShell(
                         val gekozen = tab == actiefTab
                         NavigationBarItem(
                             selected = gekozen,
-                            onClick = { actiefTab = tab },
+                            onClick = { Foutmelder.stap("tabblad ${tab.id}"); actiefTab = tab },
                             icon = {
                                 if (tab == HoofdTab.RONDE && openBadge > 0) {
                                     BadgedBox(

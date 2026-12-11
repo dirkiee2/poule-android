@@ -28,7 +28,7 @@ python3 tools/check_material.py --strict
 - Schermafbeeldingen (Roborazzi, zonder emulator) komen in `app/build/outputs/roborazzi/`.
 - Pakketnaam: `nl.tweededivisiepoule.app`, `minSdk = 29` (Android 10), `compileSdk = 36` / `targetSdk = 36` (Android 16).
 
-## Opbouw (Fase 0 t/m 2)
+## Opbouw (Fase 0 t/m 3)
 | Pad | Wat |
 |---|---|
 | `kern/punten.mjs`, `kern/fixtures/golden.json` | Enige bron van waarheid voor de puntentelling + 242 testgevallen (alleen verzonnen namen). |
@@ -39,6 +39,9 @@ python3 tools/check_material.py --strict
 | `app/.../ui/AppShell.kt`, `Componenten.kt`, `LoginScherm.kt`, `ThuisScherm.kt`, `RondeScherm.kt`, `StandScherm.kt`, `CompetitieScherm.kt`, `InstellingenScherm.kt` | Alle 4 hoofdtabbladen, Inloggen/Koppelen en Instellingen in Material You. |
 | `app/.../data/TekstGegevens.kt`, `VerloopGegevens.kt`, `StatistiekGegevens.kt`, `SeizoenGegevens.kt`, `VerslagGegevens.kt`, `SpelerGegevens.kt`, `DeelnemerGegevens.kt`, `ReactieGegevens.kt` | Fase 2: teksten van Claude (terugblik, voorbeschouwing, jouw ronde, prijzen), nieuws, live-balk, verloop van de ronde, statistieken/weetjes/Luck-index, *Jouw seizoen*, verslagen, voetballers, deelnemers en reacties. Zware berekeningen in één Rhino-sessie via `PouleState.metKern` en op de achtergrond (`produceState` + `Dispatchers.Default`). |
 | `app/.../ui/Navigatie.kt`, `Bouwstenen.kt`, `ZoekScherm.kt`, `VerslagVenster.kt`, `ClubPagina.kt`, `VoetballerPagina.kt`, `DeelnemerPagina.kt`, `DeelnemerRondePagina.kt`, `ReactieVenster.kt`, `VergelijkPagina.kt`, `VerloopKaart.kt`, `StatistiekSchermen.kt`, `TekstSchermen.kt`, `SeizoenVerhaal.kt`, `LiveBalk.kt` | Fase 2: pagina's (`Pagina`) en vensters (`Venster`, `ModalBottomSheet` met terug-stapel), zoeken, grafieken, verhalen en de zwevende live-balk. Delen als plaatje via `FileProvider` (`res/xml/bestanden.xml`). |
+| `app/.../melding/` (`Meldingen`, `PouleBerichtDienst`, `Registratie`, `LaterOntvanger`, `LiveScorebord`, `LinkVerzoek`) | Fase 3: pushmeldingen. De server stuurt Android **alleen gegevens** (`scripts/appbericht.mjs` in poule-app, `platform: 'android'`); de app maakt de melding zelf (kanalen, groep per ronde, knoppen). Toestel in `pushapp/<token>`, live scorebord in `liveact/<token>` met `start: 'android'` (`cloudflare/liveact.mjs`, `soort: 'scorebord'`). Afmelden bij uitloggen gebeurt vóór het uitloggen. |
+| `app/.../widget/`, `data/WidgetGegevens.kt`, `res/xml/widget_*.xml` | Fase 3: Glance-widgets *Volgende ronde*, *Jouw stand*, *Wedstrijd van de Dag*; de app bewaart `WidgetGegevens` op het toestel, de widgets lezen alleen dat. |
+| `app/.../fout/Foutmelder.kt` | Fase 3: crashmelder (laatste 20 stappen uit `Navigatie`, `POST <hulpUrl>/fout` met `bron: 'android'`). |
 | `scripts/instellen.py` | Zet `GOOGLE_SERVICES_JSON` en `POULE_SPELERS` klaar voor de release-bouw. |
 | `tools/check_material.py` | Bewaakt Material You-kleurgebruik, Material 3-imports, Nederlands en privacy. |
 | `.github/workflows/android.yml` | Automatische controle, tests, schermafbeeldingen en debug-APK bij elke push. |
