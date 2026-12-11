@@ -28,7 +28,7 @@ python3 tools/check_material.py --strict
 - Schermafbeeldingen (Roborazzi, zonder emulator) komen in `app/build/outputs/roborazzi/`.
 - Pakketnaam: `nl.tweededivisiepoule.app`, `minSdk = 29` (Android 10), `compileSdk = 36` / `targetSdk = 36` (Android 16).
 
-## Opbouw (Fase 0 t/m 3)
+## Opbouw (Fase 0 t/m 3 en daarna)
 | Pad | Wat |
 |---|---|
 | `kern/punten.mjs`, `kern/fixtures/golden.json` | Enige bron van waarheid voor de puntentelling + 242 testgevallen (alleen verzonnen namen). |
@@ -42,7 +42,9 @@ python3 tools/check_material.py --strict
 | `app/.../melding/` (`Meldingen`, `PouleBerichtDienst`, `Registratie`, `LaterOntvanger`, `LiveScorebord`, `LinkVerzoek`) | Fase 3: pushmeldingen. De server stuurt Android **alleen gegevens** (`scripts/appbericht.mjs` in poule-app, `platform: 'android'`); de app maakt de melding zelf (kanalen, groep per ronde, knoppen). Toestel in `pushapp/<token>`, live scorebord in `liveact/<token>` met `start: 'android'` (`cloudflare/liveact.mjs`, `soort: 'scorebord'`). Afmelden bij uitloggen gebeurt vóór het uitloggen. |
 | `app/.../widget/`, `data/WidgetGegevens.kt`, `res/xml/widget_*.xml` | Fase 3: Glance-widgets *Volgende ronde*, *Jouw stand*, *Wedstrijd van de Dag*; de app bewaart `WidgetGegevens` op het toestel, de widgets lezen alleen dat. |
 | `app/.../fout/Foutmelder.kt` | Fase 3: crashmelder (laatste 20 stappen uit `Navigatie`, `POST <hulpUrl>/fout` met `bron: 'android'`). |
+| `app/.../ui/ClubLogos.kt` (`ClubEmbleem` in `Componenten.kt`) | Clublogo's van de website (`<webadres>/logos/<slug>.png`, `slug` zoals de webapp), 30 dagen in `cacheDir/logos`; anders beginletters. Logo's zelf nooit in deze repository. |
+| App Links (`AndroidManifest.xml`, `pouleHost` in `app/build.gradle.kts`) | `https://<webadres>/` en `/index.html` openen de app (`LinkVerzoek.vanUri`). Host uit `poule_instellingen.json`, anders `poule.invalid`. De website moet `/.well-known/assetlinks.json` met de SHA-256 van de ondertekensleutel serveren (staat in de samenvatting van `android-distribute.yml`). |
 | `scripts/instellen.py` | Zet `GOOGLE_SERVICES_JSON` en `POULE_SPELERS` klaar voor de release-bouw. |
 | `tools/check_material.py` | Bewaakt Material You-kleurgebruik, Material 3-imports, Nederlands en privacy. |
 | `.github/workflows/android.yml` | Automatische controle, tests, schermafbeeldingen en debug-APK bij elke push. |
-| `.github/workflows/android-distribute.yml` | Handmatige release-bouw en verspreiding via Firebase App Distribution (groep `vrienden`). |
+| `.github/workflows/android-distribute.yml` | Handmatige release-bouw en verspreiding via Firebase App Distribution (groep `ik` of `vrienden`); controleert dat `punten.mjs` en de instellingen in de .apk zitten en toont de SHA-256-vingerafdruk. |

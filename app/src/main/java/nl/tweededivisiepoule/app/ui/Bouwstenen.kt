@@ -199,7 +199,7 @@ fun ClubKnop(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ClubInitiaalRondje(club = club, grootte = grootte)
+        ClubEmbleem(club = club, grootte = grootte)
         Text(
             club,
             style = MaterialTheme.typography.bodyMedium,

@@ -31,6 +31,18 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="poule" />
             </intent-filter>
+            <!-- Link naar de poule-website (alleen de app zelf, niet privacy- of andere losse pagina's).
+                 De host komt bij het bouwen uit poule_instellingen.json; de website bevestigt de
+                 koppeling met /.well-known/assetlinks.json. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="${pouleHost}" />
+                <data android:path="/" />
+                <data android:path="/index.html" />
+            </intent-filter>
         </activity>
 
         <service

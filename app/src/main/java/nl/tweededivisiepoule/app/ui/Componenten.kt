@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -181,13 +182,27 @@ fun SpelerAvatar(
     }
 }
 
+/** Clublogo van de website ([ClubLogos]); zolang dat er niet is (of ontbreekt) de beginletters. */
 @Composable
-fun ClubInitiaalRondje(
+fun ClubEmbleem(
     club: String,
     grootte: Dp = 28.dp,
     modifier: Modifier = Modifier,
 ) {
     val letters = remember(club) { clubBeginletters(club) }
+    val logo by produceState(ClubLogos.uitGeheugen(club), club) {
+        if (value == null) value = ClubLogos.laad(club)
+    }
+    val bmp = logo
+    if (bmp != null) {
+        Image(
+            bitmap = remember(bmp) { bmp.asImageBitmap() },
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = modifier.size(grootte),
+        )
+        return
+    }
     Box(
         modifier = modifier
             .size(grootte)

@@ -122,7 +122,7 @@ fun ZoekScherm(
                         Kaart(titel = "Clubs") {
                             uit.clubs.forEach { c ->
                                 TikRij(onClick = { nav.open(Pagina.Club(c)) }) {
-                                    ClubInitiaalRondje(c, grootte = 28.dp)
+                                    ClubEmbleem(c, grootte = 28.dp)
                                     Text(c, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                                 }
                             }

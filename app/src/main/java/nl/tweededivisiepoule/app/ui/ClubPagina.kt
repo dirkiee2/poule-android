@@ -74,7 +74,7 @@ fun ClubPagina(state: PouleState, club: String) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (rij != null) Bovenkop("Tweede Divisie · ${rij.pos}e plaats")
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        ClubInitiaalRondje(club = club, grootte = 44.dp)
+                        ClubEmbleem(club = club, grootte = 44.dp)
                         Text(club, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     }
                     if (rij != null) {
