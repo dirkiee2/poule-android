@@ -434,28 +434,6 @@ class PouleState(
         }
     }
 
-    /** "Als het seizoen nu stopt": vaste stand + geprojecteerde extra punten op basis van de huidige competitiestand. */
-    fun watAlsStand(): List<StandRij> {
-        if (heeftEindstand) return emptyList()
-        val basis = stand(metExtras = false, liveMee = false)
-        val collator = Collator.getInstance(Locale.forLanguageTag("nl-NL"))
-        val ruw = basis.map { rij ->
-            val ex = extraProjectie(rij.p)
-            rij.copy(pts = rij.pts + ex, ex = ex)
-        }.sortedWith { a, b ->
-            when {
-                a.pts != b.pts -> b.pts.compareTo(a.pts)
-                a.medals != b.medals -> b.medals.compareTo(a.medals)
-                else -> collator.compare(a.p, b.p)
-            }
-        }
-        var rang = 0
-        return ruw.mapIndexed { i, x ->
-            if (i == 0 || x.pts != ruw[i - 1].pts || x.medals != ruw[i - 1].medals) rang = i + 1
-            x.copy(rank = rang)
-        }
-    }
-
     // ---------- Thuis & Ronde helpers ----------
 
     fun openRonde(): Int {
