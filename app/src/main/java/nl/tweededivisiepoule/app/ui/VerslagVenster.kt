@@ -49,6 +49,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -139,7 +141,7 @@ fun VerslagInhoud(state: PouleState, r: Int, mid: String, starttab: Int = 0) {
                     BankKaart(m.away, o.second, v.gebeurtenissen, "a")
                 }
             }
-            VerslagTab.STATISTIEKEN -> StatistiekenTab(state.wedstrijdStats(r, m))
+            VerslagTab.STATISTIEKEN -> StatistiekenTab(state.wedstrijdStats(r, m), m)
             VerslagTab.VERLOOP -> {
                 if (vids.isNotEmpty()) VideoKaart(vids)
                 Verloop(m, v, opSlot)
@@ -528,21 +530,52 @@ private fun BankKaart(club: String, o: Opstelling, ev: List<Gebeurtenis>, kant: 
 // ---------- Statistieken ----------
 
 @Composable
-private fun StatistiekenTab(staat: StatsStaat) {
+private fun StatsLeeg(t: String) {
+    Text(
+        t,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 24.dp),
+    )
+}
+
+@Composable
+private fun StatistiekenTab(staat: StatsStaat, m: Wedstrijd) {
     when (staat) {
-        StatsStaat.Niet -> Uitleg("Geen statistieken gevonden voor deze wedstrijd.", Modifier.padding(vertical = 24.dp))
-        StatsStaat.Geen -> Uitleg("Flashscore heeft geen statistieken van deze wedstrijd.", Modifier.padding(vertical = 24.dp))
-        is StatsStaat.Wacht -> Uitleg(
-            if (staat.bezig) "De statistieken komen tijdens de wedstrijd, om de paar minuten bijgewerkt." else "Nog geen statistieken.",
-            Modifier.padding(vertical = 24.dp),
-        )
+        StatsStaat.Niet -> {
+            StatsLeeg("Deze wedstrijd is niet gevonden bij Flashscore.")
+            Uitleg("Bron: Flashscore.")
+        }
+        StatsStaat.Geen -> {
+            StatsLeeg("Flashscore heeft (nog) geen statistieken van deze wedstrijd.")
+            Uitleg("Bron: Flashscore.")
+        }
+        is StatsStaat.Wacht -> {
+            StatsLeeg(
+                "De statistieken zijn er nog niet. " +
+                    if (staat.bezig) "Tijdens de wedstrijd komen ze om de 5 minuten binnen." else "Ze worden elk uur bijgewerkt; kijk later nog eens.",
+            )
+            Uitleg("Bron: Flashscore.")
+        }
         is StatsStaat.Ok -> {
-            staat.groepen.forEach { (titel, rijen) ->
+            staat.groepen.forEachIndexed { i, (titel, rijen) ->
                 Kaart(titel = titel) {
+                    if (i == 0) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.weight(1f)) { ClubKnop(m.home, grootte = 20.dp, vet = true) }
+                            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { ClubKnop(m.away, grootte = 20.dp, vet = true) }
+                        }
+                    }
                     rijen.forEach { s -> StatRegel(s.label, s.h, s.a, s.hv, s.av) }
                 }
             }
-            Uitleg((if (staat.live) "Live. " else "") + staat.bijgewerkt + " Bron: Flashscore.")
+            Uitleg(
+                (if (staat.live) "Live: wordt om de 5 minuten bijgewerkt. " else "") +
+                    (if (staat.bijgewerkt.isBlank()) "" else staat.bijgewerkt.trim() + " ") + "Bron: Flashscore.",
+            )
         }
     }
 }
@@ -613,7 +646,9 @@ private fun VideoSpeler(v: Video, sluit: () -> Unit) {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
                     IconButton(onClick = sluit) { Icon(Icons.Rounded.Close, contentDescription = "Sluiten") }
-                    Text(v.label, style = MaterialTheme.typography.titleMedium)
+                    Text(v.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    val uri = LocalUriHandler.current
+                    TextButton(onClick = { runCatching { uri.openUri(v.url) } }) { Text("Open bij Eyecons") }
                 }
                 AndroidView(
                     modifier = Modifier

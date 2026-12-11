@@ -59,6 +59,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import nl.tweededivisiepoule.app.data.reactiesOp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -401,13 +402,16 @@ private fun SpelerVak(state: PouleState, ronde: Int, m: Wedstrijd, p: String, li
         ) {
             Column(Modifier.padding(horizontal = 9.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        if (ik) "Jij" else state.naam(p),
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            if (ik) "Jij" else state.naam(p),
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        ReactieMini(state, ronde, m.id, p)
+                    }
                     Text(
                         score?.let { "${it.first}-${it.second}" }
                             ?: if (v == null && state.ingevuld(ronde, p, m.id)) "…" else "–",
@@ -736,4 +740,19 @@ fun KlaarChips(state: PouleState, ronde: Int) {
             }
         }
     }
+}
+
+/** Kleine emoji's achter een naam (`rxMini` in de webapp, `ReactieMini` in de iPhone-app): 😂2🔥 */
+@Composable
+fun ReactieMini(state: PouleState, ronde: Int, mid: String, naar: String) {
+    val l = state.reactiesOp(ronde, mid, naar)
+    if (l.isEmpty()) return
+    Text(
+        l.joinToString("") { (e, van) -> e + if (van.size > 1) "${van.size}" else "" },
+        style = MaterialTheme.typography.labelSmall,
+        maxLines = 1,
+        modifier = Modifier.semantics {
+            contentDescription = "Reacties: " + l.joinToString(", ") { (e, van) -> "$e ${van.size}" }
+        },
+    )
 }
