@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Monochrome versie voor Android 13+ Material You thema-iconen -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,29 A25,25 0 1,1 53.99,29 Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="3.5" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M54,44.5 L62.8,50.9 L59.4,61.2 L48.6,61.2 L45.2,50.9 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,44.5 L54,30 M62.8,50.9 L76,46 M59.4,61.2 L68,73 M48.6,61.2 L40,73 M45.2,50.9 L32,46"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.8" />
+</vector>

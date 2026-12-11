@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Gestileerde witte voetbal binnen de veilige 66dp-cirkel -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,28 A26,26 0 1,1 53.99,28 Z" />
+    <!-- Binnenste vijfhoek -->
+    <path
+        android:fillColor="#FF0A54C4"
+        android:pathData="M54,44.5 L62.8,50.9 L59.4,61.2 L48.6,61.2 L45.2,50.9 Z" />
+    <!-- Verbindingslijnen naar de rand -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,44.5 L54,35 M62.8,50.9 L71.5,48 M59.4,61.2 L65.2,69 M48.6,61.2 L42.8,69 M45.2,50.9 L36.5,48"
+        android:strokeColor="#FF0A54C4"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.4" />
+    <!-- Vijf kleine randvlakken -->
+    <path
+        android:fillColor="#FF0A54C4"
+        android:pathData="M48,29.5 L60,29.5 L57.5,35.5 L50.5,35.5 Z" />
+    <path
+        android:fillColor="#FF0A54C4"
+        android:pathData="M78,43 L74,52.5 L70,48 L73,41 Z" />
+    <path
+        android:fillColor="#FF0A54C4"
+        android:pathData="M30,43 L34,52.5 L38,48 L35,41 Z" />
+    <path
+        android:fillColor="#FF0A54C4"
+        android:pathData="M71,73.5 L62,76.5 L63.8,69.5 L70.2,67.5 Z" />
+    <path
+        android:fillColor="#FF0A54C4"
+        android:pathData="M37,73.5 L46,76.5 L44.2,69.5 L37.8,67.5 Z" />
+</vector>

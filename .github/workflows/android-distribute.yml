@@ -1,0 +1,100 @@
+name: Naar vrienden (Firebase App Distribution)
+
+# Bouwt, ondertekent en stuurt de echte Android-app rechtstreeks naar de testgroep 'vrienden'
+# in Firebase App Distribution. De echte .apk wordt NOOIT als openbaar GitHub-artefact opgeslagen.
+# Starten: tabblad Actions -> "Naar vrienden (Firebase App Distribution)" -> Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      notities:
+        description: "Korte toelichting voor de testers (optioneel)"
+        required: false
+        default: "Nieuwe versie van Tweede Divisie Poule voor Android."
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-distribute
+  cancel-in-progress: false
+
+jobs:
+  verspreiden:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Controleer benodigde geheimen
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          POULE_SPELERS: ${{ secrets.POULE_SPELERS }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+        run: |
+          for v in GOOGLE_SERVICES_JSON POULE_SPELERS ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD FIREBASE_APP_ID FIREBASE_SA; do
+            if [ -z "${!v}" ]; then
+              echo "::error::GitHub-geheim $v ontbreekt. Voeg het toe onder Settings > Secrets and variables > Actions."
+              exit 1
+            fi
+          done
+
+      - name: Material You- en privacycontrole
+        run: python3 tools/check_material.py --strict
+
+      - name: Java 21 en Node 22 instellen
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Gradle-cache instellen
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Firebase en deelnemers instellen (uit geheimen)
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          POULE_SPELERS: ${{ secrets.POULE_SPELERS }}
+        run: python3 scripts/instellen.py
+
+      - name: Ondertekensleutel uitpakken en release-APK bouwen
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          KEYSTORE="$RUNNER_TEMP/release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\n\r ' | base64 --decode > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          ANDROID_KEYSTORE_PATH="$KEYSTORE" ./gradlew testDebugUnitTest assembleRelease --no-daemon
+
+      - name: Uploaden naar Firebase App Distribution (groep vrienden)
+        env:
+          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+          NOTITIES: ${{ inputs.notities }}
+        run: |
+          set -euo pipefail
+          SA_PATH="$RUNNER_TEMP/firebase-sa.json"
+          printf '%s' "$FIREBASE_SA" > "$SA_PATH"
+          chmod 600 "$SA_PATH"
+          GOOGLE_APPLICATION_CREDENTIALS="$SA_PATH" npx --yes firebase-tools@13 appdistribution:distribute \
+            app/build/outputs/apk/release/app-release.apk \
+            --app "$FIREBASE_APP_ID" \
+            --groups "vrienden" \
+            --release-notes "$NOTITIES"
+
+      - name: Tijdelijke geheimen opruimen
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/firebase-sa.json" app/google-services.json app/src/main/assets/poule_instellingen.json

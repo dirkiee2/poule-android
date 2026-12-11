@@ -1,0 +1,25 @@
+# Bouw- en IDE-bestanden
+.gradle/
+.idea/
+*.iml
+build/
+app/build/
+local.properties
+captures/
+.cxx/
+__pycache__/
+*.pyc
+
+# Geheimen en echte poulegegevens (komen alleen bij het bouwen uit GitHub Secrets)
+app/google-services.json
+app/src/main/assets/poule_instellingen.json
+*.jks
+*.keystore
+*.p12
+keystore.properties
+
+# Lokaal gegenereerde schermafbeeldingen en testuitvoer
+shots/
+app/build/outputs/roborazzi/
+*.png
+!docs/**/*.png

@@ -1,0 +1,52 @@
+name: Android-app bouwen
+
+# Bij elke wijziging: Material You- en privacycontrole, unit tests (incl. puntentelling tegen golden.json),
+# schermafbeeldingen in licht, donker en groen thema (Roborazzi, zonder trage emulator) en proef-APK bouwen.
+# Draait volledig op Linux — onbeperkt gratis omdat deze repository openbaar is.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  pull_request:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bouw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Material You- en privacycontrole
+        run: python3 tools/check_material.py --strict
+
+      - name: Java 21 instellen
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Gradle-cache instellen
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Unit tests, puntentelling en schermafbeeldingen
+        run: ./gradlew recordRoborazziDebug --no-daemon
+
+      - name: Debug-APK bouwen (zonder geheimen)
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Schermafbeeldingen bewaren
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Schermafbeeldingen
+          path: app/build/outputs/roborazzi
+          retention-days: 14
