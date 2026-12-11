@@ -286,11 +286,10 @@ private fun LiveWedstrijdenKaart(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = m.home,
+                            ClubMetLogo(
+                                club = m.home,
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
                             Surface(
@@ -303,12 +302,11 @@ private fun LiveWedstrijdenKaart(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                 )
                             }
-                            Text(
-                                text = m.away,
+                            ClubMetLogo(
+                                club = m.away,
                                 style = MaterialTheme.typography.titleSmall,
+                                uit = true,
                                 maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.End,
                                 modifier = Modifier.weight(1f),
                             )
                         }

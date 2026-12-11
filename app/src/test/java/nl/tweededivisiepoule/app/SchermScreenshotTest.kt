@@ -1,7 +1,16 @@
 package nl.tweededivisiepoule.app
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
@@ -14,6 +23,7 @@ import nl.tweededivisiepoule.app.kern.PouleInstellingen
 import nl.tweededivisiepoule.app.kern.PouleKern
 import nl.tweededivisiepoule.app.model.Tijd
 import nl.tweededivisiepoule.app.ui.AppShell
+import nl.tweededivisiepoule.app.ui.ClubLogos
 import nl.tweededivisiepoule.app.ui.HoofdTab
 import nl.tweededivisiepoule.app.ui.theme.PouleAccent
 import nl.tweededivisiepoule.app.ui.theme.PouleThemaStand
@@ -39,8 +49,8 @@ class SchermScreenshotTest {
         PouleKern(File(map, "punten.mjs").readText())
     }
 
-    private fun maakProefState(): PouleState {
-        val nu = Tijd.ams("2026-10-17", "15:00")!!
+    private fun maakProefState(tijd: String = "15:00"): PouleState {
+        val nu = Tijd.ams("2026-10-17", tijd)!!
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         return PouleState(
             ik = Proefdata.spelers.first(),
@@ -59,8 +69,14 @@ class SchermScreenshotTest {
         accent: PouleAccent = PouleAccent.BLAUW,
         tab: HoofdTab = HoofdTab.THUIS,
         instellingenOpen: Boolean = false,
+        metLogos: Boolean = false,
+        tijd: String = "15:00",
+        scrollNaarInvullen: Boolean = false,
     ) {
-        val state = maakProefState()
+        if (metLogos) {
+            Proefdata.clubs.forEachIndexed { i, club -> ClubLogos.zetInGeheugen(club, nepLogo(i)) }
+        }
+        val state = maakProefState(tijd)
         val inst = PouleInstellingen(spelers = Proefdata.spelers, webadres = "https://voorbeeld.web.app")
         composeRule.setContent {
             PouleTheme(
@@ -85,6 +101,12 @@ class SchermScreenshotTest {
                 )
             }
         }
+        if (scrollNaarInvullen) {
+            composeRule.onAllNodes(hasScrollToNodeAction()).onFirst()
+                .performScrollToNode(hasContentDescription("Doelpunten", substring = true))
+            composeRule.onAllNodes(hasScrollToNodeAction()).onFirst()
+                .performTouchInput { swipeUp(startY = bottom * 0.6f, endY = bottom * 0.4f) }
+        }
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/$bestand")
     }
 
@@ -105,6 +127,20 @@ class SchermScreenshotTest {
 
     @Test
     fun competitieLicht() = neemShot("06-competitie-licht.png", PouleThemaStand.LICHT, PouleAccent.BLAUW, HoofdTab.COMPETITIE)
+
+    @Test
+    fun rondeMetLogos() = neemShot("08-ronde-logos.png", tab = HoofdTab.RONDE, metLogos = true)
+
+    @Test
+    fun rondeInvullenMetLogos() = neemShot("09-ronde-invullen-logos.png", tab = HoofdTab.RONDE, metLogos = true, scrollNaarInvullen = true)
+
+    /** Verzonnen logo: gekleurd schildje (echte logo's komen nooit in deze openbare repository). */
+    private fun nepLogo(i: Int): Bitmap {
+        val bmp = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+        val verf = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.HSVToColor(floatArrayOf(i * 47f % 360, 0.7f, 0.8f)) }
+        Canvas(bmp).drawRoundRect(8f, 4f, 88f, 92f, 20f, 20f, verf)
+        return bmp
+    }
 
     @Test
     fun instellingenDonker() = neemShot(

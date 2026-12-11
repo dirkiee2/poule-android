@@ -83,6 +83,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import nl.tweededivisiepoule.app.data.OpslagStatus
@@ -605,11 +607,12 @@ private fun WedstrijdKaart(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = wedstrijd.home,
+                    ClubMetLogo(
+                        club = wedstrijd.home,
                         style = MaterialTheme.typography.titleMedium,
+                        grootte = 28.dp,
+                        gestapeld = true,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
 
@@ -635,12 +638,13 @@ private fun WedstrijdKaart(
                         },
                     )
 
-                    Text(
-                        text = wedstrijd.away,
+                    ClubMetLogo(
+                        club = wedstrijd.away,
                         style = MaterialTheme.typography.titleMedium,
+                        grootte = 28.dp,
+                        gestapeld = true,
+                        uit = true,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.End,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -693,11 +697,12 @@ private fun WedstrijdKaart(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = wedstrijd.home,
+                    ClubMetLogo(
+                        club = wedstrijd.home,
                         style = MaterialTheme.typography.titleMedium,
+                        grootte = 28.dp,
+                        gestapeld = true,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
                     )
                     Surface(
@@ -710,12 +715,13 @@ private fun WedstrijdKaart(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                         )
                     }
-                    Text(
-                        text = wedstrijd.away,
+                    ClubMetLogo(
+                        club = wedstrijd.away,
                         style = MaterialTheme.typography.titleMedium,
+                        grootte = 28.dp,
+                        gestapeld = true,
+                        uit = true,
                         maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.End,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -836,6 +842,7 @@ private fun ScoreVakje(
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics { contentDescription = omschrijving }
                 .onFocusChanged { focus = it.isFocused },
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
