@@ -163,7 +163,8 @@ class PouleState(
     private var mpEigen: Map<String, Map<String, Any?>> = emptyMap()
     private var mpBegonnen: Map<String, Map<String, Any?>> = emptyMap()
     private var liveFsRuw: Map<String, Map<String, Any?>> = emptyMap()
-    private var handmatigRuw: Map<String, Map<String, Map<String, Any?>>> = emptyMap()
+    internal var handmatigRuw: Map<String, Map<String, Map<String, Any?>>> = emptyMap()
+        private set
     private var aftrapTs: Map<Int, Map<String, Timestamp>> = emptyMap()
 
     private var luisteraars = mutableListOf<ListenerRegistration>()

@@ -322,3 +322,8 @@ fun eindstandPunten(voorspeld: List<String>, volgorde: List<String>): Int {
     }
     return t
 }
+
+/** "Eigen doelpunt" en varianten (`isEd` in punten.mjs). */
+private val ED_PATROON = Regex("""^\s*(eigen\s*(doelpunt|goal)|e\.?\s*d\.?|own\s*goal)\s*$""", RegexOption.IGNORE_CASE)
+
+fun isEigenDoelpunt(n: String?): Boolean = ED_PATROON.matches(n.orEmpty())
