@@ -2,12 +2,11 @@ package nl.tweededivisiepoule.app.kern
 
 import android.content.Context
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.mozilla.javascript.Context as RhinoContext
@@ -45,6 +44,13 @@ class PouleKern(bronTekst: String) {
             get() = pts - base
     }
 
+    data class Overzicht(
+        val rp: Map<Int, Map<String, Int>> = emptyMap(),
+        val rpLive: Map<Int, Map<String, Int>> = emptyMap(),
+        val winnaars: Map<Int, List<String>> = emptyMap(),
+        val extra: Map<String, Int> = emptyMap(),
+    )
+
     private val lock = Any()
     private val bronZonderExport: String = zonderExport(bronTekst)
 
@@ -55,7 +61,7 @@ class PouleKern(bronTekst: String) {
             ctx.isInterpretedMode = true
             val scope = ctx.initSafeStandardObjects()
             ctx.evaluateString(scope, bronZonderExport, "punten.mjs", 1, null)
-            ctx.evaluateString(scope, UITLEG_JS, "uitleg.js", 1, null)
+            ctx.evaluateString(scope, HULP_JS, "hulp.js", 1, null)
             blok(ctx, scope)
         } finally {
             RhinoContext.exit()
@@ -63,46 +69,25 @@ class PouleKern(bronTekst: String) {
     }
 
     /** Punten voor één wedstrijd (`calc` uit `punten.mjs`). Geen uitslag -> null. */
-    fun calcJson(wedstrijdJson: String, voorspellingJson: String?): Uitkomst? = metJs { ctx, scope ->
-        val fn = scope.get("__calcJson", scope) as RhinoFunction
-        val uit = fn.call(ctx, scope, scope, arrayOf(wedstrijdJson, voorspellingJson ?: "null"))
-        val tekst = RhinoContext.toString(uit)
-        if (tekst == "null" || tekst == "undefined") return@metJs null
-        val obj = json.parseToJsonElement(tekst).jsonObject
-        Uitkomst(
-            pts = obj.getValue("pts").jsonPrimitive.int,
-            base = obj.getValue("base").jsonPrimitive.int,
-        )
+    fun calcJson(wedstrijdJson: String, voorspellingJson: String?): Uitkomst? = inSessie {
+        calcJson(wedstrijdJson, voorspellingJson)
     }
 
-    /** Punten met categorie en kleur voor de schermen (`__uitleg`). */
-    fun uitlegJson(wedstrijdJson: String, voorspellingJson: String?): Uitkomst? = metJs { ctx, scope ->
-        val fn = scope.get("__uitlegJson", scope) as RhinoFunction
-        val uit = fn.call(ctx, scope, scope, arrayOf(wedstrijdJson, voorspellingJson ?: "null"))
-        val tekst = RhinoContext.toString(uit)
-        if (tekst == "null" || tekst == "undefined") return@metJs null
-        val obj = json.parseToJsonElement(tekst).jsonObject
-        Uitkomst(
-            pts = obj.getValue("pts").jsonPrimitive.int,
-            base = obj.getValue("base").jsonPrimitive.int,
-            hitH = obj.getValue("hitH").jsonPrimitive.boolean,
-            hitA = obj.getValue("hitA").jsonPrimitive.boolean,
-            perfect = obj.getValue("perfect").jsonPrimitive.boolean,
-            cat = obj.getValue("cat").jsonPrimitive.content,
-        )
+    /** Punten met categorie en kleur voor de schermen (`__uitlegJson`). */
+    fun uitlegJson(wedstrijdJson: String, voorspellingJson: String?): Uitkomst? = inSessie {
+        uitlegJson(wedstrijdJson, voorspellingJson)
     }
 
-    fun zelfdeMaker(a: String, b: String): Boolean = metJs { ctx, scope ->
-        val fn = scope.get("sameScorer", scope) as RhinoFunction
-        RhinoContext.toBoolean(fn.call(ctx, scope, scope, arrayOf(a, b)))
+    /** Punten per ronde, rondewinnaars en extra punten via `makeScoring` uit `punten.mjs`. */
+    fun overzichtJson(officieelJson: String, liveJson: String, nuMs: Long): Overzicht = inSessie {
+        overzichtJson(officieelJson, liveJson, nuMs)
     }
 
-    fun isEigenDoelpunt(naam: String): Boolean = metJs { ctx, scope ->
-        val fn = scope.get("isEd", scope) as RhinoFunction
-        RhinoContext.toBoolean(fn.call(ctx, scope, scope, arrayOf(naam)))
-    }
+    fun zelfdeMaker(a: String, b: String): Boolean = inSessie { zelfdeMaker(a, b) }
 
-    /** Snelle partijverwerking binnen één Rhino-sessie (voor tests en grote rondes). */
+    fun isEigenDoelpunt(naam: String): Boolean = inSessie { isEigenDoelpunt(naam) }
+
+    /** Snelle partijverwerking binnen één Rhino-sessie (voor tests en volledige rondes). */
     fun <T> inSessie(blok: Sessie.() -> T): T = metJs { ctx, scope ->
         Sessie(ctx, scope).blok()
     }
@@ -113,6 +98,7 @@ class PouleKern(bronTekst: String) {
     ) {
         private val calcFn = scope.get("__calcJson", scope) as RhinoFunction
         private val uitlegFn = scope.get("__uitlegJson", scope) as RhinoFunction
+        private val overzichtFn = scope.get("__overzichtJson", scope) as RhinoFunction
         private val sameScorerFn = scope.get("sameScorer", scope) as RhinoFunction
         private val isEdFn = scope.get("isEd", scope) as RhinoFunction
 
@@ -142,6 +128,45 @@ class PouleKern(bronTekst: String) {
             )
         }
 
+        fun overzichtJson(officieelJson: String, liveJson: String, nuMs: Long): Overzicht {
+            val uit = overzichtFn.call(ctx, scope, scope, arrayOf<Any>(officieelJson, liveJson, nuMs.toDouble()))
+            val tekst = RhinoContext.toString(uit)
+            val obj = json.parseToJsonElement(tekst).jsonObject
+
+            fun leesPerRonde(veld: String): Map<Int, Map<String, Int>> {
+                val per = obj[veld]?.jsonObject ?: return emptyMap()
+                return buildMap {
+                    for ((k, v) in per) {
+                        val r = k.toIntOrNull() ?: continue
+                        val sp = v.jsonObject.mapValues { it.value.jsonPrimitive.int }
+                        put(r, sp)
+                    }
+                }
+            }
+
+            val winnaars = buildMap<Int, List<String>> {
+                val wObj = obj["winnaars"]?.jsonObject ?: return@buildMap
+                for ((k, v) in wObj) {
+                    val r = k.toIntOrNull() ?: continue
+                    put(r, v.jsonArray.map { it.jsonPrimitive.content })
+                }
+            }
+
+            val extra = buildMap<String, Int> {
+                val eObj = obj["ex"]?.jsonObject ?: return@buildMap
+                for ((k, v) in eObj) {
+                    if (v !is JsonNull) put(k, v.jsonPrimitive.int)
+                }
+            }
+
+            return Overzicht(
+                rp = leesPerRonde("rp"),
+                rpLive = leesPerRonde("rpLive"),
+                winnaars = winnaars,
+                extra = extra,
+            )
+        }
+
         fun zelfdeMaker(a: String, b: String): Boolean =
             RhinoContext.toBoolean(sameScorerFn.call(ctx, scope, scope, arrayOf(a, b)))
 
@@ -159,14 +184,14 @@ class PouleKern(bronTekst: String) {
 
         fun zonderExport(tekst: String): String = tekst
             .replace(Regex("(?m)^export\\s+"), "")
-            .replace(Regex("""for\s*\(\s*const\s+"""), "for (let ")
+            .replace(Regex("""\bconst\s+"""), "let ")
             .replace("Math.max(...pts.map(x => x[1]))", "Math.max.apply(null, pts.map(x => x[1]))")
 
         /**
-         * Extra hulpfuncties voor JSON-uitwisseling en categorie/kleur van de weergave.
-         * De punten zelf komen altijd rechtstreeks uit `calc` van `punten.mjs`.
+         * Hulpfuncties voor JSON-uitwisseling, categorie/kleur en `makeScoring`-overzicht.
+         * De punten zelf komen altijd rechtstreeks uit `punten.mjs`.
          */
-        private const val UITLEG_JS = """
+        private const val HULP_JS = """
 function __calcJson(mJson, pJson) {
   var m = JSON.parse(mJson);
   var p = pJson ? JSON.parse(pJson) : null;
@@ -198,6 +223,31 @@ function __uitlegJson(mJson, pJson) {
   }
   var perfect = c.base >= 10 && (!w || ((r[0] === 0 || hitH) && (r[1] === 0 || hitA)));
   return JSON.stringify({ pts: c.pts, base: c.base, hitH: hitH, hitA: hitA, perfect: perfect, cat: cat });
+}
+function __overzichtJson(offJson, liveJson, now) {
+  var D = JSON.parse(offJson);
+  var Dlive = JSON.parse(liveJson);
+  D.kickoff = function(m) { return m._ko; };
+  Dlive.kickoff = function(m) { return m._ko; };
+  var s = makeScoring(D), sl = makeScoring(Dlive);
+  var rp = {}, rpLive = {}, winnaars = {};
+  var rns = s.roundNums();
+  for (var i = 0; i < rns.length; i++) {
+    var r = rns[i];
+    rp[r] = {}; rpLive[r] = {};
+    for (var j = 0; j < D.players.length; j++) {
+      var p = D.players[j];
+      rp[r][p] = s.roundPoints(r, p);
+      rpLive[r][p] = sl.roundPoints(r, p);
+    }
+    winnaars[r] = s.medalWinners(r, now);
+  }
+  var ex = {};
+  var rk = s.ranking(0, true, now);
+  for (var k = 0; k < rk.length; k++) {
+    ex[rk[k].p] = rk[k].ex;
+  }
+  return JSON.stringify({ rp: rp, rpLive: rpLive, winnaars: winnaars, ex: ex });
 }
 """
     }

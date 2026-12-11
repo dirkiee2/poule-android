@@ -1,13 +1,23 @@
-name: Naar vrienden (Firebase App Distribution)
+name: Naar Firebase App Distribution
 
-# Bouwt, ondertekent en stuurt de echte Android-app rechtstreeks naar de testgroep 'vrienden'
-# in Firebase App Distribution. De echte .apk wordt NOOIT als openbaar GitHub-artefact opgeslagen.
-# Starten: tabblad Actions -> "Naar vrienden (Firebase App Distribution)" -> Run workflow.
+# Bouwt, ondertekent en stuurt de echte Android-app rechtstreeks naar de gekozen testgroep
+# ('ik' om eerst zelf te testen, of 'vrienden') in Firebase App Distribution.
+# De echte .apk wordt NOOIT als openbaar GitHub-artefact opgeslagen.
+# Starten: tabblad Actions -> "Naar Firebase App Distribution" -> Run workflow.
 on:
   workflow_dispatch:
     inputs:
+      groep:
+        description: "Naar welke testgroep in Firebase App Distribution?"
+        type: choice
+        required: true
+        default: "ik"
+        options:
+          - ik
+          - vrienden
       notities:
         description: "Korte toelichting voor de testers (optioneel)"
+        type: string
         required: false
         default: "Nieuwe versie van Tweede Divisie Poule voor Android."
 
@@ -23,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Controleer benodigde geheimen
         env:
@@ -47,12 +57,12 @@ jobs:
         run: python3 tools/check_material.py --strict
 
       - name: Java 21 en Node 22 instellen
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
 
@@ -79,10 +89,11 @@ jobs:
           chmod 600 "$KEYSTORE"
           ANDROID_KEYSTORE_PATH="$KEYSTORE" ./gradlew testDebugUnitTest assembleRelease --no-daemon
 
-      - name: Uploaden naar Firebase App Distribution (groep vrienden)
+      - name: Uploaden naar Firebase App Distribution
         env:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
           FIREBASE_SA: ${{ secrets.FIREBASE_SA }}
+          GROEP: ${{ inputs.groep }}
           NOTITIES: ${{ inputs.notities }}
         run: |
           set -euo pipefail
@@ -92,7 +103,7 @@ jobs:
           GOOGLE_APPLICATION_CREDENTIALS="$SA_PATH" npx --yes firebase-tools@13 appdistribution:distribute \
             app/build/outputs/apk/release/app-release.apk \
             --app "$FIREBASE_APP_ID" \
-            --groups "vrienden" \
+            --groups "$GROEP" \
             --release-notes "$NOTITIES"
 
       - name: Tijdelijke geheimen opruimen

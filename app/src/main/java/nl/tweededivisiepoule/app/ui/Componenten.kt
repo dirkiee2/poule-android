@@ -1,0 +1,310 @@
+package nl.tweededivisiepoule.app.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.util.Base64
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import java.io.ByteArrayOutputStream
+import nl.tweededivisiepoule.app.kern.PouleKern
+import nl.tweededivisiepoule.app.model.LiveStand
+import nl.tweededivisiepoule.app.ui.theme.LocalPouleKleuren
+
+@Composable
+fun StatusPil(
+    tekst: String,
+    achtergrond: Color,
+    voorgrond: Color,
+    modifier: Modifier = Modifier,
+    icoon: ImageVector? = null,
+) {
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = achtergrond,
+        contentColor = voorgrond,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            if (icoon != null) {
+                Icon(
+                    imageVector = icoon,
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                )
+            }
+            Text(
+                text = tekst,
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    }
+}
+
+@Composable
+fun PuntenPil(
+    uitkomst: PouleKern.Uitkomst,
+    modifier: Modifier = Modifier,
+    toonPlus: Boolean = true,
+) {
+    val sem = LocalPouleKleuren.current
+    val (bg, fg) = when (uitkomst.niveau) {
+        PouleKern.Uitkomst.Niveau.EXACT -> sem.exactGoudContainer to sem.exactOpGoudContainer
+        PouleKern.Uitkomst.Niveau.GOED -> sem.goedGroenContainer to sem.goedOpGroenContainer
+        PouleKern.Uitkomst.Niveau.IETS -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+        PouleKern.Uitkomst.Niveau.NIETS -> MaterialTheme.colorScheme.surfaceContainerHighest to MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val tekst = if (toonPlus && uitkomst.pts > 0) "+${uitkomst.pts}" else "${uitkomst.pts}"
+    StatusPil(
+        tekst = "$tekst pnt",
+        achtergrond = bg,
+        voorgrond = fg,
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun LivePil(
+    live: LiveStand,
+    modifier: Modifier = Modifier,
+) {
+    val sem = LocalPouleKleuren.current
+    val label = when {
+        live.status == "rust" -> "Rust"
+        live.status == "klaar" -> "Afgelopen"
+        live.minuut.isNotBlank() -> "Live · ${live.minuut}"
+        else -> "Live"
+    }
+    val pulse = rememberInfiniteTransition(label = "liveStip")
+    val stipAlpha by pulse.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
+        label = "liveAlpha",
+    )
+
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = sem.liveContainer,
+        contentColor = sem.liveOpContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (live.status != "klaar") {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .alpha(stipAlpha)
+                        .clip(CircleShape)
+                        .background(sem.liveRood),
+                )
+            }
+            Text(text = label, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+fun SpelerAvatar(
+    naam: String,
+    fotoDataUri: String = "",
+    grootte: Dp = 36.dp,
+    isIk: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val bitmap = remember(fotoDataUri) { decodeerFotoBitmap(fotoDataUri) }
+    val bg = if (isIk) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
+    val fg = if (isIk) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
+
+    Box(
+        modifier = modifier
+            .size(grootte)
+            .clip(CircleShape)
+            .background(bg),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap.asImageBitmap(),
+                contentDescription = "Profielfoto van $naam",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(grootte),
+            )
+        } else {
+            Text(
+                text = naam.trim().firstOrNull()?.uppercase() ?: "?",
+                style = if (grootte >= 44.dp) MaterialTheme.typography.titleMedium else MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = fg,
+            )
+        }
+    }
+}
+
+@Composable
+fun ClubInitiaalRondje(
+    club: String,
+    grootte: Dp = 28.dp,
+    modifier: Modifier = Modifier,
+) {
+    val letters = remember(club) { clubBeginletters(club) }
+    Box(
+        modifier = modifier
+            .size(grootte)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = letters,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+fun clubBeginletters(club: String): String {
+    val woorden = club.trim().split(Regex("""\s+""")).filter { it.isNotEmpty() }
+    val negeer = setOf("vv", "sv", "fc", "sc", "rksv", "afc", "hvv", "de", "het", "van")
+    val kern = woorden.filter { it.lowercase() !in negeer }.ifEmpty { woorden }
+    return when {
+        kern.isEmpty() -> "?"
+        kern.size == 1 -> kern[0].take(2).uppercase()
+        else -> "${kern[0].first().uppercase()}${kern[1].first().uppercase()}"
+    }
+}
+
+@Composable
+fun VormBolletjes(
+    vorm: List<Char>,
+    modifier: Modifier = Modifier,
+) {
+    val laatste5 = vorm.takeLast(5)
+    if (laatste5.isEmpty()) return
+    val sem = LocalPouleKleuren.current
+    val omschrijving = laatste5.joinToString(", ") {
+        when (it) {
+            'W' -> "gewonnen"
+            'G' -> "gelijk"
+            else -> "verloren"
+        }
+    }
+    Row(
+        modifier = modifier.semantics { contentDescription = "Vorm: $omschrijving" },
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        laatste5.forEach { ch ->
+            val kleur = when (ch) {
+                'W' -> sem.goedGroenContainer
+                'V' -> sem.liveContainer
+                else -> MaterialTheme.colorScheme.surfaceContainerHighest
+            }
+            val tekstKleur = when (ch) {
+                'W' -> sem.goedOpGroenContainer
+                'V' -> sem.liveOpContainer
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(kleur),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = ch.toString(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = tekstKleur,
+                )
+            }
+        }
+    }
+}
+
+fun decodeerFotoBitmap(dataUri: String): Bitmap? {
+    if (dataUri.isBlank()) return null
+    val comma = dataUri.indexOf(',')
+    val b64 = if (comma >= 0) dataUri.substring(comma + 1) else dataUri
+    return runCatching {
+        val bytes = Base64.decode(b64, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }.getOrNull()
+}
+
+data class VerwerkteProfielFoto(
+    val kleinDataUri: String,
+    val grootDataUri: String,
+    val sleutel: String,
+)
+
+/**
+ * Verkleint een gekozen profielfoto vierkant naar 240x240 (<= 18.000 tekens, voor `profiles/<naam>.foto`)
+ * en 720x720 (voor `fotos/<naam>`), precies zoals de webapp en iPhone-app.
+ */
+fun verwerkProfielFoto(context: Context, uri: Uri): VerwerkteProfielFoto? = runCatching {
+    val ruw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return null
+    val zijde = minOf(ruw.width, ruw.height)
+    val x0 = (ruw.width - zijde) / 2
+    val y0 = (ruw.height - zijde) / 2
+    val vierkant = Bitmap.createBitmap(ruw, x0, y0, zijde, zijde)
+
+    fun schaalEnCodeer(px: Int, maxTekens: Int): String {
+        val geschaald = Bitmap.createScaledBitmap(vierkant, px, px, true)
+        var kwaliteit = 82
+        while (kwaliteit >= 35) {
+            val out = ByteArrayOutputStream()
+            geschaald.compress(Bitmap.CompressFormat.JPEG, kwaliteit, out)
+            val uriTekst = "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            if (uriTekst.length <= maxTekens || kwaliteit <= 40) return uriTekst
+            kwaliteit -= 10
+        }
+        return ""
+    }
+
+    val klein = schaalEnCodeer(240, 17_500)
+    val groot = schaalEnCodeer(720, 180_000)
+    val sleutel = klein.takeLast(12)
+    VerwerkteProfielFoto(kleinDataUri = klein, grootDataUri = groot, sleutel = sleutel)
+}.getOrNull()

@@ -28,15 +28,16 @@ python3 tools/check_material.py --strict
 - Schermafbeeldingen (Roborazzi, zonder emulator) komen in `app/build/outputs/roborazzi/`.
 - Pakketnaam: `nl.tweededivisiepoule.app`, `minSdk = 29` (Android 10), `compileSdk = 36` / `targetSdk = 36` (Android 16).
 
-## Opbouw (Fase 0)
+## Opbouw (Fase 0 + Fase 1)
 | Pad | Wat |
 |---|---|
 | `kern/punten.mjs`, `kern/fixtures/golden.json` | Enige bron van waarheid voor de puntentelling + 242 testgevallen (alleen verzonnen namen). |
-| `app/.../kern/PouleKern.kt` | Voert `kern/punten.mjs` uit via Mozilla Rhino. |
-| `app/.../kern/Instellingen.kt` | Leest optioneel `assets/poule_instellingen.json` (spelers + webadres uit GitHub Secrets). |
-| `app/.../ui/theme/PouleKleuren.kt`, `PouleVormen.kt`, `PouleTheme.kt` | Material You / Material 3 Expressive-thema (Dynamic Color + 7 HCT-accentpaletten + semantische kleuren + vormen/typografie). |
-| `app/.../ui/AppShell.kt` | Edge-to-Edge schil met `LargeTopAppBar`, 4-tab `NavigationBar`, Material 3 `SearchBar` en interactieve kleur- en themavoorvertoning. |
+| `app/.../kern/PouleKern.kt`, `Instellingen.kt` | Voert `kern/punten.mjs` uit via Mozilla Rhino (incl. `overzichtJson` voor `makeScoring`); leest optioneel `assets/poule_instellingen.json`. |
+| `app/.../model/Modellen.kt`, `Tijd.kt` | Gegevensmodellen (`Wedstrijd`, `Ronde`, `Voorspelling`, `LiveStand`, `StandRij`, `ClubRij`, `Topscorer`, `SpelerProfiel`) en Nederlandse tijd (`Europe/Amsterdam`, aftrap/slot/uitgesteld/gestaakt). |
+| `app/.../data/SessieBeheer.kt`, `PouleState.kt`, `Proefdata.kt` | Inloggen (Google Credential Manager + e-mail), eenmalig koppelen, echte Firestore-koppeling (offline cache, 14-dagen-spaarregel, automatisch opslaan naar `preds` + `matchpreds` + `predstatus`) en Proefmodus. |
+| `app/.../ui/theme/PouleKleuren.kt`, `PouleVormen.kt`, `PouleTheme.kt` | Material You-thema (Dynamic Color + 7 HCT-accentpaletten + semantische kleuren + vormen/typografie). |
+| `app/.../ui/AppShell.kt`, `Componenten.kt`, `LoginScherm.kt`, `ThuisScherm.kt`, `RondeScherm.kt`, `StandScherm.kt`, `CompetitieScherm.kt`, `InstellingenScherm.kt` | Alle 4 hoofdtabbladen, Inloggen/Koppelen en Instellingen in Material You. |
 | `scripts/instellen.py` | Zet `GOOGLE_SERVICES_JSON` en `POULE_SPELERS` klaar voor de release-bouw. |
 | `tools/check_material.py` | Bewaakt Material You-kleurgebruik, Material 3-imports, Nederlands en privacy. |
 | `.github/workflows/android.yml` | Automatische controle, tests, schermafbeeldingen en debug-APK bij elke push. |
-| `.github/workflows/android-distribute.yml` | Handmatige release-bouw en verspreiding via Firebase App Distribution. |
+| `.github/workflows/android-distribute.yml` | Handmatige release-bouw en verspreiding via Firebase App Distribution (groep `vrienden`). |
