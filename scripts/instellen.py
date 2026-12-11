@@ -57,6 +57,15 @@ def main() -> None:
     if len(spelers) != len(set(spelers)):
         fout("POULE_SPELERS bevat een naam twee keer.")
 
+    web_client_id = ""
+    for c in clients:
+        for oauth in c.get("oauth_client") or []:
+            if oauth.get("client_type") == 3 and oauth.get("client_id"):
+                web_client_id = str(oauth["client_id"]).strip()
+                break
+        if web_client_id:
+            break
+
     (APP / "google-services.json").write_text(json.dumps(gs, indent=2) + "\n", encoding="utf-8")
 
     assets_dir = APP / "src" / "main" / "assets"
@@ -65,12 +74,15 @@ def main() -> None:
         "spelers": spelers,
         "webadres": f"https://{project_id}.web.app",
     }
+    if web_client_id:
+        instellingen["webClientId"] = web_client_id
     (assets_dir / "poule_instellingen.json").write_text(
         json.dumps(instellingen, ensure_ascii=False),
         encoding="utf-8",
     )
 
-    print(f"Ingesteld: Firebase-project gevonden voor {PAKKETNAAM}, {len(spelers)} deelnemers.")
+    google_status = "aan" if web_client_id else "uit (geen web client ID)"
+    print(f"Ingesteld: Firebase-project gevonden voor {PAKKETNAAM}, {len(spelers)} deelnemers, Google-inlog {google_status}.")
 
 
 if __name__ == "__main__":
