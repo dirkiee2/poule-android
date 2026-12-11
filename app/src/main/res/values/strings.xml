@@ -2,9 +2,9 @@
 <resources>
     <string name="app_name">Tweede Divisie Poule</string>
     <string name="widget_volgende_naam">Volgende ronde</string>
-    <string name="widget_volgende_uitleg">Aftelling tot de volgende aftrap en wat je nog moet invullen</string>
+    <string name="widget_volgende_uitleg">Hoe lang je nog kunt invullen, en wie al klaar is.</string>
     <string name="widget_stand_naam">Jouw stand</string>
-    <string name="widget_stand_uitleg">Jouw plek en punten in de poule</string>
+    <string name="widget_stand_uitleg">Jouw plek en punten in het klassement.</string>
     <string name="widget_wvdd_naam">Wedstrijd van de Dag</string>
-    <string name="widget_wvdd_uitleg">Tussenstand van de Wedstrijd van de Dag en jouw voorspelling</string>
+    <string name="widget_wvdd_uitleg">De live stand van de Wedstrijd van de Dag (of een andere wedstrijd die nu bezig is) en jouw voorspelling.</string>
 </resources>
