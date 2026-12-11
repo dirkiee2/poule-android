@@ -50,6 +50,8 @@ fun AccountVerwijderenVenster(
     sessie: SessieBeheer?,
     hulpUrl: String?,
     onSluit: () -> Unit,
+    /** Op het koppelscherm is er nog geen naam en dus geen voorspellingen: geen schakelaar. */
+    metSchakelaar: Boolean = true,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -72,16 +74,18 @@ fun AccountVerwijderenVenster(
         ) {
             Text("Account verwijderen", style = MaterialTheme.typography.titleLarge)
             Text("Je account, je profiel, je foto en je reacties worden gewist.", style = MaterialTheme.typography.bodyLarge)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Ook mijn voorspellingen wissen", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Switch(checked = ookVoorspellingen, onCheckedChange = { ookVoorspellingen = it }, enabled = !bezig)
+            if (metSchakelaar) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Ook mijn voorspellingen wissen", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    Switch(checked = ookVoorspellingen, onCheckedChange = { ookVoorspellingen = it }, enabled = !bezig)
+                }
+                Text(
+                    "Je verdwijnt dan uit de stand. Zonder dit vinkje blijven je voorspellingen bij je naam staan, " +
+                        "zodat de stand van de anderen klopt.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Text(
-                "Je verdwijnt dan uit de stand. Zonder dit vinkje blijven je voorspellingen bij je naam staan, " +
-                    "zodat de stand van de anderen klopt.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             if (metWachtwoord) {
                 OutlinedTextField(
                     value = wachtwoord,
