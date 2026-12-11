@@ -1,6 +1,7 @@
 package nl.tweededivisiepoule.app.ui
 
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,6 +45,8 @@ fun StandScherm(
     binnenRuimte: PaddingValues,
 ) {
     val ietsLive = state.ietsLive()
+    val nav = LocalNavigatie.current
+    var deel by rememberSaveable { mutableStateOf(0) }
     var liveStand by rememberSaveable { mutableStateOf(ietsLive) }
     val gespeeldeRondes = state.rondeNummers.filter { state.rondeHeeftUitslag(it) || (liveStand && state.rondeHeeftLive(it)) }
     val maxRonde = gespeeldeRondes.lastOrNull() ?: (state.rondeNummers.lastOrNull() ?: 0)
@@ -65,6 +68,28 @@ fun StandScherm(
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // Klassement, Statistieken of Weetjes (`S.standView`)
+        item(key = "deel") {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                listOf("Klassement", "Statistieken", "Weetjes").forEachIndexed { i, label ->
+                    SegmentedButton(
+                        selected = deel == i,
+                        onClick = { deel = i },
+                        shape = SegmentedButtonDefaults.itemShape(index = i, count = 3),
+                        icon = {},
+                        label = { Text(label, maxLines = 1) },
+                    )
+                }
+            }
+        }
+        if (deel == 1) {
+            item(key = "statistieken") { StatistiekenDeel(state) }
+            return@LazyColumn
+        }
+        if (deel == 2) {
+            item(key = "weetjes") { WeetjesDeel(state) }
+            return@LazyColumn
+        }
         if (ietsLive) {
             item(key = "liveKeuze") {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -140,6 +165,7 @@ fun StandScherm(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clickable { nav.open(Pagina.Deelnemer(rij.p)) }
                                     .padding(horizontal = 8.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -152,7 +178,7 @@ fun StandScherm(
                                 )
                                 SpelerAvatar(
                                     naam = state.naam(rij.p),
-                                    fotoDataUri = state.profielen[rij.p]?.foto.orEmpty(),
+                                    fotoDataUri = state.foto(rij.p),
                                     grootte = 34.dp,
                                     isIk = isIk,
                                 )

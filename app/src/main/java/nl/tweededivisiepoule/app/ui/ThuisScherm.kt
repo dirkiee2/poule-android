@@ -31,12 +31,22 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import nl.tweededivisiepoule.app.data.PouleState
+import nl.tweededivisiepoule.app.data.heeftVerslag
+import nl.tweededivisiepoule.app.data.prijzenVoorThuis
+import nl.tweededivisiepoule.app.data.tekst
+import nl.tweededivisiepoule.app.data.terugblikId
+import nl.tweededivisiepoule.app.data.terugblikRonde
+import nl.tweededivisiepoule.app.data.volgTeksten
+import nl.tweededivisiepoule.app.data.voorbeschouwingId
+import nl.tweededivisiepoule.app.data.voorbeschouwingRonde
+import nl.tweededivisiepoule.app.data.volgVerslag
 import nl.tweededivisiepoule.app.model.Tijd
 import nl.tweededivisiepoule.app.model.Wedstrijd
 import nl.tweededivisiepoule.app.model.parseScore
@@ -55,6 +65,10 @@ fun ThuisScherm(
     val openR = state.openRonde()
     val isLive = liveLijst.isNotEmpty()
     val bezig = !isLive && state.rondesBezig().isNotEmpty()
+    val liveRondes = (liveLijst.map { it.first } + state.rondesBezig()).distinct()
+    LaunchedEffect(liveRondes) { liveRondes.forEach { state.volgVerslag(it) } }
+    LaunchedEffect(state.rondeNummers, state.laatsteAfgeslotenRonde(), openR) { state.volgTeksten() }
+    val nav = LocalNavigatie.current
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -123,45 +137,72 @@ fun ThuisScherm(
             return@LazyColumn
         }
 
-        // Slimme kaartvolgorde op basis van het moment (live -> bezig -> vooraf/na afloop)
-        if (isLive) {
-            item(key = "live") {
-                LiveWedstrijdenKaart(state = state, lijst = liveLijst, onOpenRonde = onOpenRonde)
-            }
-            item(key = "stand") {
-                KorteStandKaart(state = state, liveMee = true, onOpenStand = onOpenStand)
-            }
-            item(key = "volgende") {
-                VolgendeRondeKaart(state = state, ronde = openR, onOpenRonde = onOpenRonde)
-            }
-        } else if (bezig) {
-            val bezigR = state.rondesBezig().last()
-            item(key = "bezig") {
-                VolgendeRondeKaart(state = state, ronde = bezigR, onOpenRonde = onOpenRonde, isLopende = true)
-            }
-            item(key = "stand") {
-                KorteStandKaart(state = state, liveMee = false, onOpenStand = onOpenStand)
-            }
-            if (openR != bezigR) {
-                item(key = "volgende") {
-                    VolgendeRondeKaart(state = state, ronde = openR, onOpenRonde = onOpenRonde)
+        // Slimme kaartvolgorde op basis van het moment (zelfde volgorde als `vThuis` en de iPhone-app)
+        thuisVolgorde(state, isLive, inhaalLijst.isNotEmpty()).forEach { blok ->
+            item(key = blok.name) {
+                when (blok) {
+                    ThuisBlok.LIVE -> LiveWedstrijdenKaart(state = state, lijst = liveLijst, onOpenRonde = onOpenRonde)
+                    ThuisBlok.LOPEND -> VolgendeRondeKaart(state = state, ronde = state.rondesBezig().last(), onOpenRonde = onOpenRonde, isLopende = true)
+                    ThuisBlok.VOLGENDE -> VolgendeRondeKaart(state = state, ronde = openR, onOpenRonde = onOpenRonde)
+                    ThuisBlok.STAND -> KorteStandKaart(state = state, liveMee = isLive, onOpenStand = onOpenStand)
+                    ThuisBlok.VERLOOP -> VerloopKaart(state, state.rondesBezig().lastOrNull() ?: liveLijst.firstOrNull()?.first ?: openR)
+                    ThuisBlok.INHAAL -> InhaalKaart(lijst = inhaalLijst, onOpenRonde = onOpenRonde)
+                    ThuisBlok.VORIGE -> VorigeRondeKaart(state)
+                    ThuisBlok.JOUWRONDE -> state.laatsteAfgeslotenRonde().takeIf { it > 0 }?.let { JouwRondeKaart(state, it) }
+                    ThuisBlok.TERUGBLIK -> state.terugblikRonde()?.let { r ->
+                        state.tekst(terugblikId(r))?.let { t -> TekstKaart("Terugblik", r, t) { nav.toon(Venster.Terugblik(r)) } }
+                    }
+                    ThuisBlok.VOORBESCHOUWING -> state.voorbeschouwingRonde()?.let { r ->
+                        state.tekst(voorbeschouwingId(r))?.let { t -> TekstKaart("Voorbeschouwing", r, t) { nav.toon(Venster.Voorbeschouwing(r)) } }
+                    }
+                    ThuisBlok.PRIJZEN -> state.prijzenVoorThuis()?.let { PrijzenKaart(state, it) }
+                    ThuisBlok.NIEUWS -> NieuwsKaart(state)
+                    ThuisBlok.SEIZOEN -> SeizoenKaart(state)
                 }
-            }
-        } else {
-            item(key = "volgende") {
-                VolgendeRondeKaart(state = state, ronde = openR, onOpenRonde = onOpenRonde)
-            }
-            item(key = "stand") {
-                KorteStandKaart(state = state, liveMee = false, onOpenStand = onOpenStand)
-            }
-        }
-
-        if (inhaalLijst.isNotEmpty()) {
-            item(key = "inhaal") {
-                InhaalKaart(lijst = inhaalLijst, onOpenRonde = onOpenRonde)
             }
         }
     }
+}
+
+/** De blokken van Thuis. */
+enum class ThuisBlok { LIVE, LOPEND, VOLGENDE, STAND, VERLOOP, INHAAL, VORIGE, JOUWRONDE, TERUGBLIK, VOORBESCHOUWING, PRIJZEN, NIEUWS, SEIZOEN }
+
+/** Eerst het belangrijkste blok voor dit moment, dan de rest (`vThuis`, `volgorde()` in de iPhone-app). */
+fun thuisVolgorde(state: PouleState, isLive: Boolean, inhaal: Boolean): List<ThuisBlok> {
+    val r = state.openRonde()
+    val nu = state.tikMs
+    val binnenkort = state.wedstrijden(r).any { !Tijd.opSlot(it, nu) && Tijd.aftrap(it) - nu <= 48 * 3_600_000L }
+    val bezig = state.rondesBezig()
+    val lijst = when {
+        isLive -> mutableListOf(
+            ThuisBlok.LIVE, ThuisBlok.STAND, ThuisBlok.VERLOOP, ThuisBlok.INHAAL, ThuisBlok.VOLGENDE,
+            ThuisBlok.VOORBESCHOUWING, ThuisBlok.TERUGBLIK, ThuisBlok.PRIJZEN, ThuisBlok.NIEUWS, ThuisBlok.VORIGE,
+        )
+        bezig.isNotEmpty() -> {
+            val l = if (r in bezig) {
+                mutableListOf(ThuisBlok.LOPEND, ThuisBlok.STAND, ThuisBlok.VERLOOP)
+            } else {
+                mutableListOf(ThuisBlok.LOPEND, ThuisBlok.STAND, ThuisBlok.VERLOOP, ThuisBlok.VOLGENDE)
+            }
+            l += listOf(ThuisBlok.INHAAL, ThuisBlok.VOORBESCHOUWING, ThuisBlok.TERUGBLIK, ThuisBlok.PRIJZEN, ThuisBlok.NIEUWS, ThuisBlok.VORIGE)
+            l
+        }
+        state.laatsteAfgeslotenRonde() > 0 && !binnenkort -> mutableListOf(
+            ThuisBlok.VORIGE, ThuisBlok.TERUGBLIK, ThuisBlok.STAND, ThuisBlok.INHAAL, ThuisBlok.VOLGENDE,
+            ThuisBlok.VOORBESCHOUWING, ThuisBlok.PRIJZEN, ThuisBlok.NIEUWS,
+        )
+        else -> mutableListOf(
+            ThuisBlok.VOLGENDE, ThuisBlok.INHAAL, ThuisBlok.VOORBESCHOUWING, ThuisBlok.TERUGBLIK,
+            ThuisBlok.PRIJZEN, ThuisBlok.STAND, ThuisBlok.NIEUWS, ThuisBlok.VORIGE,
+        )
+    }
+    if (!inhaal) lijst.remove(ThuisBlok.INHAAL)
+    // "Jouw seizoen" direct onder het belangrijkste blok (`homeWrapped`)
+    lijst.add(1, ThuisBlok.SEIZOEN)
+    // "Jouw ronde" (Claude) direct na de vorige ronde
+    val i = lijst.indexOf(ThuisBlok.VORIGE)
+    if (i >= 0) lijst.add(i + 1, ThuisBlok.JOUWRONDE)
+    return lijst
 }
 
 @Composable
@@ -207,6 +248,7 @@ private fun LiveWedstrijdenKaart(
                 }
             }
 
+            val nav = LocalNavigatie.current
             lijst.forEachIndexed { idx, (r, m) ->
                 val l = state.live(m)
                 val mijnScore = state.voorspelling(r, state.ik)?.scores?.get(m.id)
@@ -217,7 +259,9 @@ private fun LiveWedstrijdenKaart(
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onOpenRonde(r) },
+                        .clickable {
+                            if (state.heeftVerslag(r, m)) nav.toon(Venster.Verslag(r, m.id)) else onOpenRonde(r)
+                        },
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -436,6 +480,7 @@ private fun KorteStandKaart(
     val top = rijen.take(4).toMutableList()
     val ikRij = rijen.firstOrNull { it.p == state.ik }
     if (ikRij != null && top.none { it.p == state.ik }) top += ikRij
+    val nav = LocalNavigatie.current
 
     Card(
         shape = MaterialTheme.shapes.large,
@@ -472,6 +517,7 @@ private fun KorteStandKaart(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clickable { nav.open(Pagina.Deelnemer(rij.p)) }
                             .padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -484,7 +530,7 @@ private fun KorteStandKaart(
                         )
                         SpelerAvatar(
                             naam = state.naam(rij.p),
-                            fotoDataUri = state.profielen[rij.p]?.foto.orEmpty(),
+                            fotoDataUri = state.foto(rij.p),
                             grootte = 30.dp,
                             isIk = isIk,
                         )

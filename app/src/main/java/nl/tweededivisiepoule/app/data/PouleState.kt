@@ -131,6 +131,34 @@ class PouleState(
     var snelInvullen by mutableStateOf(prefs?.getBoolean(PREF_SNEL_INVULLEN, true) ?: true)
         private set
 
+    /**
+     * Losse documenten uit `season/` (verslagen, terugblik, voorbeschouwing, nieuws, …), pas geladen als een
+     * scherm erom vraagt (`volgSeizoen`). Zelfde aanpak als de iPhone-app: zo blijft het aantal leesacties klein.
+     */
+    var seizoen by mutableStateOf<Map<String, Map<String, Any?>>>(emptyMap())
+        private set
+    private val seizoenVolg = mutableMapOf<String, ListenerRegistration>()
+
+    /** Reacties per ronde en deelnemer (`reacties/09_Dirk`), zie ReactieGegevens.kt. */
+    var reacties by mutableStateOf<Map<Int, Map<String, Reactie>>>(emptyMap())
+        internal set
+    internal val reactieVolg = mutableMapOf<Int, List<ListenerRegistration>>()
+
+    /** Verborgen deelnemers (hooguit 20): hun bijnaam, foto en reacties zie je niet (`users/<uid>.verborgen`). */
+    var verborgen by mutableStateOf(prefs?.getStringSet(PREF_VERBORGEN, emptySet())?.toSet() ?: emptySet())
+        internal set
+
+    internal fun bewaarVerborgenLokaal(v: Set<String>) {
+        verborgen = v
+        prefs?.edit()?.putStringSet(PREF_VERBORGEN, v)?.apply()
+    }
+
+    internal fun db(): FirebaseFirestore = firestoreDb()
+
+    /** Live verloop van Flashscore per wedstrijd (`season/live-fs.m`), voor het wedstrijdverslag. */
+    var liveFs by mutableStateOf<Map<String, Map<String, Any?>>>(emptyMap())
+        private set
+
     private var ruwPreds: Map<String, Voorspelling> = emptyMap()
     private var mpEigen: Map<String, Map<String, Any?>> = emptyMap()
     private var mpBegonnen: Map<String, Map<String, Any?>> = emptyMap()
@@ -167,6 +195,9 @@ class PouleState(
         topscorers = snap.topscorers
         topscorersBijgewerkt = snap.topscorersBijgewerkt
         extras = snap.extras
+        seizoen = snap.seizoen
+        liveFs = snap.liveFs
+        reacties = snap.reacties
         geladen = true
         overzichtCacheWaarde = null
     }
@@ -178,6 +209,24 @@ class PouleState(
         begonnenLuisteraar = null
         klokJob?.cancel()
         opslaanJob?.cancel()
+        seizoenVolg.values.forEach { it.remove() }
+        seizoenVolg.clear()
+        reactieVolg.values.forEach { l -> l.forEach { it.remove() } }
+        reactieVolg.clear()
+    }
+
+    /** Begin met luisteren naar `season/<id>` (één keer); de inhoud komt in [seizoen]. */
+    fun volgSeizoen(id: String) {
+        if (proef || seizoenVolg.containsKey(id)) return
+        seizoenVolg[id] = firestoreDb().collection("season").document(id).addSnapshotListener { snap, _ ->
+            if (snap == null) return@addSnapshotListener
+            seizoen = seizoen + (id to (snap.data ?: emptyMap()))
+        }
+    }
+
+    /** Proefmodus en tests: een seizoensdocument op het toestel zetten. */
+    fun zetSeizoenLokaal(id: String, data: Map<String, Any?>) {
+        seizoen = seizoen + (id to data)
     }
 
     private fun startKlok() {
@@ -200,9 +249,13 @@ class PouleState(
         get() = profielen[ik] ?: SpelerProfiel()
 
     fun naam(p: String): String {
+        if (p in verborgen) return p
         val nick = profielen[p]?.nick?.trim().orEmpty()
         return nick.ifEmpty { p }
     }
+
+    /** Kleine profielfoto; leeg voor wie je hebt verborgen. */
+    fun foto(p: String): String = if (p in verborgen) "" else profielen[p]?.foto.orEmpty()
 
     fun wedstrijden(r: Int): List<Wedstrijd> =
         (rondes[r]?.matches ?: emptyList()).sortedWith(
@@ -237,6 +290,9 @@ class PouleState(
             scorerAway = if (m.isWvdD) l.sa else "",
         ) to true
     }
+
+    /** Veel punten in één keer uitrekenen (één Rhino-sessie). */
+    internal fun <T> metKern(blok: PouleKern.Sessie.() -> T): T = kern.inSessie(blok)
 
     fun punten(r: Int, m: Wedstrijd, p: String, liveMee: Boolean = true): PouleKern.Uitkomst? {
         val mm = if (liveMee) metLive(m).first else m
@@ -1007,6 +1063,7 @@ class PouleState(
                 val inner = v as? Map<*, *> ?: return@mapNotNull null
                 mid to inner.entries.mapNotNull { (ik2, iv) -> (ik2 as? String)?.let { it to iv } }.toMap()
             }.toMap()
+            liveFs = liveFsRuw
             herbouwLiveStanden()
         }
 
@@ -1050,6 +1107,14 @@ class PouleState(
             handmatigLive = (snap?.get("manualLive") as? Boolean) ?: false
             hulpUrl = snap?.get("hulpUrl") as? String
             herbouwLiveStanden()
+        }
+
+        // verborgen deelnemers van dit account (`users/<uid>.verborgen`), één keer lezen
+        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid?.let { uid ->
+            db.collection("users").document(uid).get().addOnSuccessListener { doc ->
+                val lijst = (doc.get("verborgen") as? List<*>)?.mapNotNull { it as? String }
+                if (lijst != null) bewaarVerborgenLokaal(lijst.take(20).toSet())
+            }
         }
 
         luisteraars += db.collection("matchpreds").whereEqualTo("player", ik).addSnapshotListener { snap, err ->
@@ -1212,6 +1277,7 @@ class PouleState(
         private const val MP_DAGEN_MS = 14L * 86_400_000L
         private const val MP_VERTRAGING_MS = 2L * 60_000L
         private const val PREF_SNEL_INVULLEN = "poule.snelInvullen"
+        private const val PREF_VERBORGEN = "poule.verborgen"
         private val FS_NAAM_RE = Regex("""^(.*\S)\s+((?:[A-Z][a-z]?\.-?)+)$""")
 
         fun sleutel(r: Int, p: String): String = "${pad2(r)}_$p"

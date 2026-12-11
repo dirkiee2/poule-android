@@ -1,5 +1,17 @@
 package nl.tweededivisiepoule.app.ui
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,13 +22,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Leaderboard
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Leaderboard
@@ -31,11 +41,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SearchBar
-import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +60,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import nl.tweededivisiepoule.app.data.PouleState
+import nl.tweededivisiepoule.app.data.liveBalkInfo
 import nl.tweededivisiepoule.app.kern.PouleInstellingen
 import nl.tweededivisiepoule.app.model.Tijd
 import nl.tweededivisiepoule.app.ui.theme.PouleAccent
@@ -92,8 +102,13 @@ fun AppShell(
     var actiefTab by rememberSaveable { mutableStateOf(initieelTab) }
     var gekozenRonde by rememberSaveable(state.geladen) { mutableIntStateOf(state.startRonde()) }
     var instellingenOpen by rememberSaveable { mutableStateOf(initieelInstellingenOpen) }
-    var zoekOpen by rememberSaveable { mutableStateOf(false) }
     var zoekTekst by rememberSaveable { mutableStateOf("") }
+    val nav = remember { Navigatie() }
+    nav.naarTab = { actiefTab = it }
+    nav.naarRonde = { r ->
+        gekozenRonde = r
+        actiefTab = HoofdTab.RONDE
+    }
 
     if (instellingenOpen) {
         InstellingenScherm(
@@ -119,6 +134,7 @@ fun AppShell(
     val openBadge = state.openTeVullenAantal()
     val scrollGedrag = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
+    CompositionLocalProvider(LocalNavigatie provides nav) {
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.nestedScroll(scrollGedrag.nestedScrollConnection),
@@ -146,7 +162,7 @@ fun AppShell(
                         }
                     },
                     actions = {
-                        IconButton(onClick = { zoekOpen = true }) {
+                        IconButton(onClick = { nav.zoekOpen = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.Search,
                                 contentDescription = "Zoeken in de poule",
@@ -175,6 +191,8 @@ fun AppShell(
                 )
             },
             bottomBar = {
+                Column {
+                state.liveBalkInfo()?.let { info -> LiveBalk(info) { nav.ronde(info.ronde) } }
                 NavigationBar(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
@@ -208,6 +226,7 @@ fun AppShell(
                         )
                     }
                 }
+                }
             },
         ) { binnenRuimte ->
             when (actiefTab) {
@@ -238,55 +257,80 @@ fun AppShell(
             }
         }
 
-        if (zoekOpen) {
-            SearchBar(
-                inputField = {
-                    SearchBarDefaults.InputField(
-                        query = zoekTekst,
-                        onQueryChange = { zoekTekst = it },
-                        onSearch = {},
-                        expanded = true,
-                        onExpandedChange = { open -> if (!open) zoekOpen = false },
-                        placeholder = { Text("Zoek deelnemer, club of ronde") },
-                        leadingIcon = {
-                            IconButton(onClick = { zoekOpen = false }) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "Terug",
-                                )
-                            }
-                        },
-                        trailingIcon = {
-                            if (zoekTekst.isNotEmpty()) {
-                                IconButton(onClick = { zoekTekst = "" }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = "Wissen",
-                                    )
-                                }
-                            }
-                        },
-                    )
-                },
-                expanded = true,
-                onExpandedChange = { open -> if (!open) zoekOpen = false },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = "Uitgebreid zoeken komt in fase 2",
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        text = "Hier doorzoek je straks direct deelnemers (ook op bijnaam), clubs, voetballers en wedstrijden per ronde.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+        if (nav.zoekOpen) {
+            BackHandler { nav.zoekOpen = false }
+            ZoekScherm(
+                state = state,
+                tekst = zoekTekst,
+                onTekst = { zoekTekst = it },
+                onSluit = { nav.zoekOpen = false },
+            )
+        }
+
+        // Pagina's (deelnemer, club, voetballer, …) schuiven over de tabbladen heen.
+        AnimatedContent(
+            targetState = nav.boven,
+            transitionSpec = {
+                if (targetState != null && (initialState == null || nav.stapel.contains(initialState))) {
+                    (slideInHorizontally { it / 4 } + fadeIn()) togetherWith fadeOut()
+                } else {
+                    fadeIn() togetherWith (slideOutHorizontally { it / 4 } + fadeOut())
+                }
+            },
+            label = "pagina",
+        ) { pagina ->
+            if (pagina != null) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                    PaginaInhoud(state, pagina)
                 }
             }
         }
+
+        nav.venster?.let { v -> VensterHost(state, v) }
+    }
+    }
+}
+
+/** Kiest het scherm bij een pagina op de stapel. */
+@Composable
+fun PaginaInhoud(state: PouleState, pagina: Pagina) {
+    when (pagina) {
+        is Pagina.Deelnemer -> DeelnemerPagina(state, pagina.p)
+        is Pagina.DeelnemerRonde -> DeelnemerRondePagina(state, pagina.p, pagina.r)
+        is Pagina.Club -> ClubPagina(state, pagina.club)
+        is Pagina.Voetballer -> VoetballerPagina(state, pagina.club, pagina.naam)
+        is Pagina.Vergelijk -> VergelijkPagina(state, pagina.r, pagina.a, pagina.b)
+        is Pagina.Seizoen -> SeizoenVerhaal(state, pagina.p, pagina.soort, pagina.tot)
+    }
+}
+
+/** Het open venster (Material 3 `ModalBottomSheet`). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun VensterHost(state: PouleState, v: Venster) {
+    val nav = LocalNavigatie.current
+    if (v is Venster.Foto) {
+        FotoVenster(state, v.p) { nav.sluitVenster() }
+        return
+    }
+    // `key`: een nieuw venster (of terug naar het vorige) krijgt een eigen, open venster
+    key(v) {
+    ModalBottomSheet(
+        onDismissRequest = { nav.sluitVenster() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        when (v) {
+            is Venster.Verslag -> VerslagInhoud(state, v.r, v.mid, v.tab)
+            is Venster.Terugblik -> TerugblikInhoud(state, v.r)
+            is Venster.Voorbeschouwing -> VoorbeschouwingInhoud(state, v.r)
+            is Venster.Nieuws -> NieuwsInhoud(state, v.id)
+            Venster.NieuwsLijst -> NieuwsLijstInhoud(state)
+            is Venster.Reacties -> ReactieInhoud(state, v.r, v.mid, v.p)
+            is Venster.Prijzen -> PrijzenInhoud(state, v.soort)
+            is Venster.Geluk -> GelukInhoud(state, v.p)
+            is Venster.Foto -> Unit
+        }
+    }
     }
 }

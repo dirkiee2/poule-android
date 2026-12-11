@@ -1,5 +1,7 @@
 package nl.tweededivisiepoule.app.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -53,6 +55,7 @@ fun CompetitieScherm(
     var soort by rememberSaveable { mutableStateOf(StandSoort.TOTAAL) }
     var liveStand by rememberSaveable { mutableStateOf(false) }
     var extraSpeler by rememberSaveable(state.ik) { mutableStateOf(state.ik) }
+    val nav = LocalNavigatie.current
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -132,6 +135,8 @@ fun CompetitieScherm(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .clip(MaterialTheme.shapes.small)
+                                        .clickable { nav.open(Pagina.Club(rij.club)) }
                                         .padding(vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -225,6 +230,8 @@ fun CompetitieScherm(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .clip(MaterialTheme.shapes.small)
+                                            .clickable { nav.open(Pagina.Voetballer(t.club, t.naam)) }
                                             .padding(vertical = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp),
