@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -99,16 +100,23 @@ fun DeelnemerPagina(state: PouleState, p: String) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(state.naam(p), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                             val fav = state.profielen[p]?.fav.orEmpty()
-                            if (state.naam(p) != p) Uitleg(p)
-                            if (p == state.ik && state.naam(p) == p) Uitleg("Dat ben jij")
-                            if (fav.isNotEmpty()) ClubKnop(fav, grootte = 18.dp)
+                            val bijnaam = state.naam(p) != p
+                            if (bijnaam || fav.isNotEmpty()) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    if (bijnaam) Uitleg(p)
+                                    if (bijnaam && fav.isNotEmpty()) Uitleg("·")
+                                    if (fav.isNotEmpty()) ClubKnop(fav, grootte = 18.dp)
+                                }
+                            } else if (p == state.ik) {
+                                Uitleg("Dat ben jij")
+                            }
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Tegel("${rij?.pts ?: 0}", "punten", Modifier.weight(1f))
                         Tegel("${st.exact}", if (st.exact == 1) "exacte uitslag" else "exacte uitslagen", Modifier.weight(1f))
                         val med = rij?.medals ?: 0
-                        Tegel("$med", if (med == 1) "rondezege" else "rondezeges", Modifier.weight(1f))
+                        Tegel("$med", if (med == 1) "medaille" else "medailles", Modifier.weight(1f))
                     }
                 }
             }
@@ -193,14 +201,23 @@ fun DeelnemerPagina(state: PouleState, p: String) {
             item(key = "alle") {
                 Kaart(titel = "Alle rondes") {
                     val rondes = st.rondes.reversed()
-                    if (rondes.isEmpty()) Uitleg("Nog geen gespeelde rondes.")
+                    if (rondes.isEmpty()) Uitleg("Nog geen uitslagen.")
                     rondes.forEachIndexed { i, x ->
                         if (i > 0) HorizontalDivider()
                         TikRij(onClick = { nav.open(Pagina.DeelnemerRonde(p, x.r)) }) {
-                            Text("Ronde ${x.r}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                            if (x.medaille) Text("🥇")
-                            if (!x.klaar && x.iets) Uitleg("bezig")
-                            Text("${x.pts}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Column {
+                                Text("Ronde ${x.r}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                                when {
+                                    !x.iets -> Uitleg("Nog geen uitslagen")
+                                    !x.klaar -> Uitleg("Nog bezig")
+                                }
+                            }
+                            if (x.medaille) Medaille(1)
+                            Spacer(Modifier.weight(1f))
+                            if (x.iets) {
+                                Text("${x.pts}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                Uitleg(if (x.pts == 1) "punt" else "punten")
+                            }
                         }
                     }
                 }

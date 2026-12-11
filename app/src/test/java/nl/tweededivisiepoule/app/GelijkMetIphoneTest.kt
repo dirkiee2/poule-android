@@ -38,6 +38,8 @@ import nl.tweededivisiepoule.app.ui.StandScherm
 import nl.tweededivisiepoule.app.data.watAls
 import nl.tweededivisiepoule.app.ui.CompetitieScherm
 import nl.tweededivisiepoule.app.ui.CompDeel
+import nl.tweededivisiepoule.app.ui.DeelnemerRondePagina
+import nl.tweededivisiepoule.app.ui.DeelnemerPagina
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -252,5 +254,44 @@ class GelijkMetIphoneTest {
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/26-competitie-extra.png")
+    }
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp")
+    fun deelnemerRonde() {
+        val state = maakState()
+        composeRule.setContent {
+            PouleTheme(themaStand = PouleThemaStand.LICHT, accent = PouleAccent.BLAUW, forceerDynamicUit = true) {
+                CompositionLocalProvider(LocalNavigatie provides Navigatie()) {
+                    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+                        if (state.geladen) DeelnemerRondePagina(state, state.spelers[1], 8)
+                    }
+                }
+            }
+        }
+        composeRule.waitUntil(30_000) {
+            composeRule.onAllNodesWithText("Voorspeld", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/27-deelnemer-ronde.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h1800dp")
+    fun deelnemerPagina() {
+        val state = maakState()
+        composeRule.setContent {
+            PouleTheme(themaStand = PouleThemaStand.LICHT, accent = PouleAccent.BLAUW, forceerDynamicUit = true) {
+                CompositionLocalProvider(LocalNavigatie provides Navigatie()) {
+                    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+                        if (state.geladen) DeelnemerPagina(state, state.spelers[2])
+                    }
+                }
+            }
+        }
+        composeRule.waitUntil(30_000) {
+            composeRule.onAllNodesWithText("Alle rondes", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/28-deelnemer.png")
     }
 }

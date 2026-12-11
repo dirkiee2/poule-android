@@ -120,7 +120,11 @@ fun StatistiekenDeel(state: PouleState) {
                 val volgorde = state.stand(metExtras = false).map { it.p }
                 val chips = if (state.ik in state.spelers) listOf(state.ik) + volgorde.filter { it != state.ik } else volgorde
                 StandVerloopKaart(state, b.second, chips)
-                Kaart(titel = "Per speler", onderTitel = "Alleen bevestigde uitslagen.") { SpelerTabel(state, b.first, volgorde) }
+                Kaart(
+                    titel = "Per speler",
+                    onderTitel = "Alleen bevestigde uitslagen.",
+                    rechtsBoven = { Text("Veeg →", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline) },
+                ) { SpelerTabel(state, b.first, volgorde) }
             }
         }
     }
@@ -167,8 +171,20 @@ private fun StandVerloopKaart(state: PouleState, punten: List<StandPunt>, chips:
         } else {
             val actief = gekozenRonde?.takeIf { it in rondes } ?: rondes.last()
             // leesregel: waarden van de gekozen spelers in de gekozen ronde
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (gekozenRonde == null) "Na ronde $actief" else "Ronde $actief",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                if (gekozenRonde != null) {
+                    TextButton(onClick = { gekozenRonde = null }) { Text("Laatste") }
+                } else {
+                    Text("Sleep voor details", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                }
+            }
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Ronde $actief", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 chips.filter { it in gekozen }.forEach { p ->
                     punten.firstOrNull { it.p == p && it.r == actief }?.let { x ->
                         Text(

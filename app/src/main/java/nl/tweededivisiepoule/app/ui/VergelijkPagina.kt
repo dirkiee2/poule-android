@@ -110,7 +110,7 @@ fun VergelijkPagina(state: PouleState, r0: Int, a0: String, b0: String) {
     val tegen = b.takeIf { it.isNotEmpty() && it != a && it in state.spelers } ?: state.standaardTegenstander(a)
     val rs = state.rondeNummers
     PaginaSchil(
-        titel = "Head-to-head · ronde $r",
+        titel = "Ronde $r",
         acties = {
             IconButton(onClick = { rs.getOrNull(rs.indexOf(r) - 1)?.let { r = it } }, enabled = rs.firstOrNull()?.let { r > it } == true) {
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = "Vorige ronde")
@@ -245,7 +245,7 @@ private fun VergelijkRegel(state: PouleState, r: Int, m: Wedstrijd, a: String, b
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Voorspelling(state, r, m, a, ua, rechts = false, modifier = Modifier.weight(1f))
+            Voorspelling(state, r, m, a, ua, isLive, rechts = false, modifier = Modifier.weight(1f))
             Text(
                 if (stand == null) "" else metTekenMin(d),
                 style = MaterialTheme.typography.titleSmall,
@@ -254,7 +254,7 @@ private fun VergelijkRegel(state: PouleState, r: Int, m: Wedstrijd, a: String, b
                 textAlign = TextAlign.Center,
                 modifier = Modifier.widthIn(min = 40.dp),
             )
-            Voorspelling(state, r, m, b, ub, rechts = true, modifier = Modifier.weight(1f))
+            Voorspelling(state, r, m, b, ub, isLive, rechts = true, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -266,15 +266,16 @@ private fun Voorspelling(
     m: Wedstrijd,
     p: String,
     u: nl.tweededivisiepoule.app.kern.PouleKern.Uitkomst?,
+    live: Boolean,
     rechts: Boolean,
     modifier: Modifier,
 ) {
     val s = parseScore(state.voorspelling(r, p)?.scores?.get(m.id))
     val tekst = s?.let { "${it.first}-${it.second}" } ?: "–"
     Row(modifier, horizontalArrangement = if (rechts) Arrangement.spacedBy(6.dp, Alignment.End) else Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (rechts && u != null) PuntenPil(u)
+        if (rechts) PuntenBol(u, live = live)
         Text(tekst, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        if (!rechts && u != null) PuntenPil(u)
+        if (!rechts) PuntenBol(u, live = live)
     }
 }
 
