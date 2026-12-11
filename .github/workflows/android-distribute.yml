@@ -89,6 +89,16 @@ jobs:
           chmod 600 "$KEYSTORE"
           ANDROID_KEYSTORE_PATH="$KEYSTORE" ./gradlew testDebugUnitTest assembleRelease --no-daemon
 
+      - name: Controleer dat de puntentelling in de app zit
+        run: |
+          set -euo pipefail
+          for f in assets/punten.mjs assets/poule_instellingen.json; do
+            if ! unzip -l app/build/outputs/apk/release/app-release.apk | grep -q " $f$"; then
+              echo "::error::$f ontbreekt in de app; zonder dit bestand loopt de app vast bij het openen."
+              exit 1
+            fi
+          done
+
       - name: Uploaden naar Firebase App Distribution
         env:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
