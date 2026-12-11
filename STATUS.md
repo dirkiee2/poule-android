@@ -23,7 +23,7 @@
 ## Wat er nu direct kan gebeuren
 
 1. **PR #1 samenvoegen naar `main`** op `dirkiee2/poule-android`.
-2. **Eerste versie verspreiden (op het moment dat jij wilt):** op GitHub naar **Actions → Naar vrienden (Firebase App Distribution) → Run workflow**. Dan krijgen de testers in de groep `vrienden` hun uitnodigingsmail en kunnen ze de app direct installeren en testen (inclusief inloggen met Google).
+2. **Eerste versie verspreiden (op het moment dat jij wilt):** op GitHub naar **Actions → Naar Firebase App Distribution → Run workflow** en kies groep **`ik`** (om eerst zelf in de Pixel-emulator te testen) of **`vrienden`**.
 
 ---
 
