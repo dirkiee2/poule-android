@@ -1,6 +1,6 @@
 # Status Android-app (`dirkiee2/poule-android`)
 
-*Bijgewerkt: 11 december 2026 — branch `fase-2/verdieping`.*
+*Bijgewerkt: 11 december 2026 — branch `fase-3/android-eigen`.*
 
 ## Waar we nu staan
 
@@ -13,7 +13,7 @@
   - Inloggen (Google Credential Manager + e-mail/wachtwoord), eenmalig naam koppelen (`players/<naam>` + `users/<uid>`), echte Firestore-koppeling (offline cache, 14-dagen-spaarregel, automatisch opslaan naar `preds` + `matchpreds` + `predstatus`) én Proefmodus.
   - Alle 4 hoofdtabbladen (**Thuis**, **Ronde**, **Stand**, **Competitie**) en **Instellingen** (profielfoto, bijnaam, lievelingsclub, Material You-thema/kleuren, starttabblad, snel invullen, meldingsschakelaars, Claude-privacy).
   - Alle 16 tests, `check_material.py --strict` en de 7 Material You-schermafbeeldingen zijn op GitHub groen geslaagd.
-- **Fase 2 (gebouwd op branch `fase-2/verdieping`, nog niet samengevoegd):**
+- **Fase 2 (klaar & op `main`, PR #2 samengevoegd; testversie naar groep `ik` verstuurd):**
   - Zoeken (deelnemers ook op bijnaam, clubs, voetballers, wedstrijden) en een terugknop-stapel voor pagina's en vensters (`Navigatie.kt`).
   - Wedstrijdverslag (tijdlijn, opstelling op een veld, statistieken, Eyecons-video), Club-, Voetballer- en Deelnemerpagina (ringgrafiek, *Vergelijk met mij*), Deelnemer per ronde.
   - Reacties (emoji's en opmerkingen, melden via `poule-hulp`, deelnemers verbergen), Head-to-head, *Verloop van de ronde*, Statistieken & Weetjes (met Luck-index).
@@ -21,6 +21,14 @@
   - Thuis volgt dezelfde volgorde van kaarten als de iPhone-app.
   - Proefmodus heeft verzonnen teksten (terugblik, voorbeschouwing, jouw ronde, nieuws, prijzen); 11 nieuwe schermafbeeldingen (`FaseTweeScreenshotTest`) en `TekstGegevensTest`.
   - Nog niet gedaan uit het plan: echte clublogo's (`webadres/logos/<slug>.png`); de app toont nu de beginletters van de club.
+- **Fase 3 (gebouwd op branch `fase-3/android-eigen`, nog niet samengevoegd):**
+  - Pushmeldingen (FCM, `melding/`): toestemming vragen, aanmelden in `pushapp/<token>` (`platform: 'android'`, afmelden bij uitloggen), vier kanalen (Herinneringen, Live doelpunten, Ronde/terugblik/prijzen, Live scorebord), gegroepeerd per ronde of wedstrijd, knoppen **Invullen** en **Herinner me over 1 uur**, tikken opent het juiste scherm (`LinkVerzoek`, ook `poule://…`).
+  - Live scorebord op het vergrendelscherm (`LiveScorebord`): doorlopende stille melding met tussenstanden, jouw punten en plek, lopende klok; op Android 16 als *Live Update*. Aan/uit in Instellingen → Meldingen.
+  - Widgets (Jetpack Glance, Material You): *Volgende ronde*, *Jouw stand* en *Wedstrijd van de Dag* (`widget/`, gegevens uit `WidgetGegevens`).
+  - Crashmelder (`fout/Foutmelder`): bij vastlopen meteen bewaren, bij de volgende start excuus + melding naar `poule-hulp` (`bron: 'android'`).
+  - **Hoort bij een wijziging in `poule-app`** (eigen pull request): Android krijgt alleen gegevens in de melding (`appbericht.mjs`, `fcm.mjs`, `meldingen.mjs`, `hulp.mjs`), het live scorebord komt uit `cloudflare/liveact.mjs` (`start: 'android'`), en Beheer noemt Android-toestellen en -crashes "Android-app". Geen nieuwe `firestore.rules`.
+  - Tests: `FaseDrieTest` (meldingen met knoppen en groep, links, scorebord, widgets, crashmelder).
+  - Nog niet gedaan: weblinks van de poule direct in de app openen (vraagt een `assetlinks.json` op de website met de vingerafdruk van de ondertekensleutel).
 - **Eenmalige instellingen (allemaal klaar):**
   - Android-app (`nl.tweededivisiepoule.app`) met SHA-1 toegevoegd in Firebase; `firestore.rules` gepubliceerd.
   - Firebase App Distribution aangezet met testgroep `vrienden` (er is nog **geen** versie/mail verstuurd).
@@ -30,7 +38,7 @@
 
 ## Wat er nu direct kan gebeuren
 
-1. **Fase 2 nakijken en samenvoegen** (branch `fase-2/verdieping`).
+1. **Fase 3 samenvoegen**, eerst de pull request in `poule-app` (meldingen voor Android), dan die in `poule-android`.
 2. **Eerste versie verspreiden: pas als Dirk zegt dat we klaar zijn.** Dan: op GitHub naar **Actions → Naar Firebase App Distribution → Run workflow** en kies groep **`ik`** (om eerst zelf in de Pixel-emulator te testen) of **`vrienden`**.
 
 ---
@@ -41,7 +49,4 @@
 - Gebouwd (zie hierboven). Over: clublogo's.
 
 ### Fase 3 — Typisch Android: pushmeldingen, widgets & live-melding
-- **Pushmeldingen (FCM):** toestemming vragen, aanmelden in `pushapp/<token>` (`platform: "android"`), meldingen gegroepeerd per ronde/kanaal, actieknoppen **Invullen** en **Herinner me over 1 uur**, en klikken op een melding of weblink opent direct het juiste scherm.
-- **Startscherm-widgets (Jetpack Glance in Material You):** *Volgende ronde*, *Jouw stand* en *Wedstrijd van de Dag*.
-- **Live scorebord op het vergrendelscherm:** doorlopende melding op speeldagen met tussenstanden en jouw voorlopige punten (op Android 16 als echte *Live Update*).
-- **Crashmelder:** stuurt vastlopers via `poule-hulp` (`POST /fout`, `bron: "android"`) naar `beheer/fouten` (en in `poule-app/public/app.js` het label `'Android-app'` toevoegen naast `'iPhone-app'`/`'Webapp'`).
+- Gebouwd (zie hierboven). Over: weblinks direct in de app.

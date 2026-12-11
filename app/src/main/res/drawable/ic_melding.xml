@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Klein meldingsicoon (statusbalk): de bal uit het monochrome app-icoon, uitgesneden op 24 dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="56"
+    android:viewportHeight="56">
+    <group android:translateX="-26" android:translateY="-26">
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M54,29 A25,25 0 1,1 53.99,29 Z"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="3.5" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M54,44.5 L62.8,50.9 L59.4,61.2 L48.6,61.2 L45.2,50.9 Z" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M54,44.5 L54,30 M62.8,50.9 L76,46 M59.4,61.2 L68,73 M48.6,61.2 L40,73 M45.2,50.9 L32,46"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeWidth="2.8" />
+    </group>
+</vector>

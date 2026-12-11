@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Tweede Divisie Poule</string>
+    <string name="widget_volgende_naam">Volgende ronde</string>
+    <string name="widget_volgende_uitleg">Aftelling tot de volgende aftrap en wat je nog moet invullen</string>
+    <string name="widget_stand_naam">Jouw stand</string>
+    <string name="widget_stand_uitleg">Jouw plek en punten in de poule</string>
+    <string name="widget_wvdd_naam">Wedstrijd van de Dag</string>
+    <string name="widget_wvdd_uitleg">Tussenstand van de Wedstrijd van de Dag en jouw voorspelling</string>
 </resources>

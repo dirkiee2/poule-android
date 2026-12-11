@@ -23,6 +23,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import nl.tweededivisiepoule.app.kern.PouleInstellingen
+import nl.tweededivisiepoule.app.melding.Registratie
 
 sealed interface SessieFase {
     data object Laden : SessieFase
@@ -259,10 +260,17 @@ class SessieBeheer(
             stopProef()
             return
         }
-        if (heeftFirebase) {
-            runCatching { FirebaseAuth.getInstance().signOut() }
+        if (!heeftFirebase) {
+            fase = SessieFase.Uitgelogd
+            return
         }
-        fase = SessieFase.Uitgelogd
+        // Eerst dit toestel afmelden voor meldingen (mag alleen met het eigen account), dan pas uitloggen
+        fase = SessieFase.Laden
+        scope.launch {
+            Registratie.afmelden(context)
+            runCatching { FirebaseAuth.getInstance().signOut() }
+            fase = SessieFase.Uitgelogd
+        }
     }
 
     private suspend fun voertUit(blok: suspend () -> Unit) {
