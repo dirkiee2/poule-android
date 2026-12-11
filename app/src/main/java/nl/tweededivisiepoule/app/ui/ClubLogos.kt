@@ -44,6 +44,11 @@ object ClubLogos {
 
     fun uitGeheugen(club: String): Bitmap? = geheugen.get(slug(club))
 
+    /** Alleen voor tests en schermafbeeldingen: een logo klaarzetten zonder website. */
+    fun zetInGeheugen(club: String, bmp: Bitmap) {
+        geheugen.put(slug(club), bmp)
+    }
+
     suspend fun laad(club: String): Bitmap? {
         val s = slug(club)
         if (!aan || s.isEmpty() || s in ontbreekt) return null

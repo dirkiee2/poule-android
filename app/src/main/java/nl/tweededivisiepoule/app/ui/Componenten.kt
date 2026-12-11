@@ -14,6 +14,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -37,6 +38,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.io.ByteArrayOutputStream
@@ -216,6 +220,56 @@ fun ClubEmbleem(
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/**
+ * Clubnaam met logo ervoor (thuis) of erachter (uit, rechts uitgelijnd), zoals de webapp bij een
+ * wedstrijd. Geef de breedte mee via [modifier], bijv. `Modifier.weight(1f)`.
+ */
+@Composable
+fun ClubMetLogo(
+    club: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    uit: Boolean = false,
+    maxLines: Int = 2,
+    grootte: Dp = 22.dp,
+    /** Logo boven de naam (smalle plekken, zoals de invulvakjes), anders ernaast. */
+    gestapeld: Boolean = false,
+) {
+    if (gestapeld) {
+        Column(
+            modifier = modifier,
+            horizontalAlignment = if (uit) Alignment.End else Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            ClubEmbleem(club = club, grootte = grootte)
+            Text(
+                text = club,
+                style = style,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = if (uit) TextAlign.End else TextAlign.Start,
+            )
+        }
+        return
+    }
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, if (uit) Alignment.End else Alignment.Start),
+    ) {
+        if (!uit) ClubEmbleem(club = club, grootte = grootte)
+        Text(
+            text = club,
+            style = style,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = if (uit) TextAlign.End else TextAlign.Start,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (uit) ClubEmbleem(club = club, grootte = grootte)
     }
 }
 
