@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Plaatjes om te delen ("Jouw seizoen"), tijdelijk in de cache van de app. -->
+<paths>
+    <cache-path name="delen" path="delen/" />
+</paths>

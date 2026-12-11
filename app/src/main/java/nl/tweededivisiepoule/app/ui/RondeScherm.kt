@@ -50,6 +50,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.automirrored.rounded.Article
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material3.AssistChip
+import nl.tweededivisiepoule.app.data.heeftVerslag
+import nl.tweededivisiepoule.app.data.reactieAantal
+import nl.tweededivisiepoule.app.data.verslag
+import nl.tweededivisiepoule.app.data.volgVerslag
+import androidx.compose.material3.OutlinedButton
+import nl.tweededivisiepoule.app.data.jouwrondeId
+import nl.tweededivisiepoule.app.data.terugblikId
+import nl.tweededivisiepoule.app.data.tekst
+import nl.tweededivisiepoule.app.data.volgReacties
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -109,6 +121,18 @@ fun RondeScherm(
     var toonUitlegSheet by remember { mutableStateOf(false) }
     var toonKlaarDetails by remember { mutableStateOf(false) }
     var makerVerzoek by remember { mutableStateOf<MakerKeuzeVerzoek?>(null) }
+
+    val ietsBegonnen = wedstrijden.any { Tijd.aftrap(it) - state.tikMs < 2 * 3_600_000L }
+    val echtBegonnen = wedstrijden.any { Tijd.begonnen(it, state.tikMs) }
+    val nav = LocalNavigatie.current
+    LaunchedEffect(ronde, ietsBegonnen) {
+        if (ietsBegonnen) {
+            state.volgVerslag(ronde)
+            state.volgSeizoen(terugblikId(ronde))
+            state.volgSeizoen(jouwrondeId(ronde))
+            state.volgReacties(ronde)
+        }
+    }
 
     // Gespeelde wedstrijden staan standaard ingeklapt; live wedstrijden staan open
     val uitgeklapt = remember(ronde) { mutableStateMapOf<String, Boolean>() }
@@ -290,6 +314,26 @@ fun RondeScherm(
             if (heeftPunten) {
                 item(key = "rondepunten") {
                     RondepuntenKaart(state = state, ronde = ronde)
+                }
+            }
+
+            // 4. Onderaan (`rondeTail`): verloop, Jouw ronde, terugblik en head-to-head
+            if (echtBegonnen) {
+                item(key = "verloop") { VerloopKaart(state, ronde) }
+            }
+            item(key = "jouwronde") { JouwRondeKaart(state, ronde) }
+            item(key = "terugblik") {
+                state.tekst(terugblikId(ronde))?.let { t ->
+                    TekstKaart("Terugblik", ronde, t) { nav.toon(Venster.Terugblik(ronde)) }
+                }
+            }
+            if (echtBegonnen && state.spelers.size > 1) {
+                item(key = "h2h") {
+                    val tegen = state.standaardTegenstander(state.ik)
+                    OutlinedButton(
+                        onClick = { nav.open(Pagina.Vergelijk(ronde, state.ik, tegen)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Head-to-head") }
                 }
             }
         }
@@ -601,6 +645,8 @@ private fun WedstrijdKaart(
                     )
                 }
 
+                WedstrijdActies(state, ronde, wedstrijd)
+
                 // Doelpuntenmakers bij WvdD (niet tonen als ploeg op 0 is voorspeld)
                 if (wedstrijd.isWvdD) {
                     val hi = sh.toIntOrNull()
@@ -693,6 +739,8 @@ private fun WedstrijdKaart(
                     }
                 }
 
+                WedstrijdActies(state, ronde, wedstrijd)
+
                 // Uitgeklapt: alle 8 voorspellingen
                 AnimatedVisibility(visible = uitgeklapt) {
                     Column(
@@ -711,14 +759,19 @@ private fun WedstrijdKaart(
                             val s = state.voorspelling(ronde, p)?.scores?.get(wedstrijd.id)
                             val c = state.punten(ronde, wedstrijd, p, liveMee = true)
                             val isIk = p == state.ik
+                            val nav = LocalNavigatie.current
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.small)
+                                    .clickable { nav.open(Pagina.Deelnemer(p)) }
+                                    .padding(vertical = 2.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 SpelerAvatar(
                                     naam = state.naam(p),
-                                    fotoDataUri = state.profielen[p]?.foto.orEmpty(),
+                                    fotoDataUri = state.foto(p),
                                     grootte = 24.dp,
                                     isIk = isIk,
                                 )
@@ -913,7 +966,7 @@ private fun RondepuntenKaart(
                 ) {
                     SpelerAvatar(
                         naam = state.naam(p),
-                        fotoDataUri = state.profielen[p]?.foto.orEmpty(),
+                        fotoDataUri = state.foto(p),
                         grootte = 28.dp,
                         isIk = isIk,
                     )
@@ -1013,5 +1066,41 @@ private fun PuntenRegel(label: String, waarde: String) {
     ) {
         Text(text = label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Text(text = waarde, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/**
+ * Knoppen onder een wedstrijd: Wedstrijdverslag (zodra er iets te zien is) of, vlak voor de aftrap,
+ * Opstelling; na de aftrap ook Reacties.
+ */
+@Composable
+private fun WedstrijdActies(state: PouleState, ronde: Int, wedstrijd: Wedstrijd) {
+    val nav = LocalNavigatie.current
+    val opSlot = Tijd.opSlot(wedstrijd, state.tikMs)
+    val binnenkort = !opSlot && Tijd.aftrap(wedstrijd) - state.tikMs in 0..(2 * 3_600_000L)
+    val v = state.verslag(ronde, wedstrijd)
+    val toonVerslag = opSlot && state.heeftVerslag(ronde, wedstrijd)
+    val toonOpstelling = binnenkort && v?.opstelling != null
+    val reacties = if (opSlot) state.reactieAantal(ronde, wedstrijd.id) else 0
+    if (!toonVerslag && !toonOpstelling && !opSlot) return
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (toonVerslag || toonOpstelling) {
+            AssistChip(
+                onClick = { nav.toon(Venster.Verslag(ronde, wedstrijd.id, if (toonOpstelling) 1 else 0)) },
+                label = { Text(if (toonOpstelling) "Opstelling" else "Wedstrijdverslag") },
+                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Article, null, Modifier.size(18.dp)) },
+            )
+        }
+        if (opSlot) {
+            AssistChip(
+                onClick = { nav.toon(Venster.Reacties(ronde, wedstrijd.id)) },
+                label = { Text(if (reacties > 0) "Reacties · $reacties" else "Reacties") },
+                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Chat, null, Modifier.size(18.dp)) },
+            )
+        }
     }
 }

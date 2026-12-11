@@ -156,3 +156,16 @@ fun maakMaterialYouSchema(bronArgb: Int, donker: Boolean): ColorScheme {
         onTertiaryFixedVariant = kleur(c.onTertiaryFixedVariant().getArgb(schema)),
     )
 }
+
+/**
+ * Eigen kleur per deelnemer in grafieken: gelijk verdeeld over de kleurencirkel (HCT), met een toon die past
+ * bij licht of donker. Geen vaste kleurcodes: de toon volgt het thema.
+ */
+@androidx.compose.runtime.Composable
+fun spelerKleur(p: String, spelers: List<String>): Color {
+    val i = spelers.indexOf(p).coerceAtLeast(0)
+    val n = spelers.size.coerceAtLeast(1)
+    val donker = androidx.compose.material3.MaterialTheme.colorScheme.surface.let { (it.red + it.green + it.blue) / 3f < 0.5f }
+    val hue = (i * 360.0 / n + 250.0) % 360.0
+    return Color(Hct.from(hue, 62.0, if (donker) 72.0 else 48.0).toInt())
+}
