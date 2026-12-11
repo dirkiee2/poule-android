@@ -25,6 +25,9 @@ import nl.tweededivisiepoule.app.melding.Meldingen
 import nl.tweededivisiepoule.app.melding.ScorebordStaat
 import nl.tweededivisiepoule.app.model.Tijd
 import nl.tweededivisiepoule.app.widget.hoeLang
+import nl.tweededivisiepoule.app.widget.opSlotTekst
+import nl.tweededivisiepoule.app.widget.achterTekst
+import nl.tweededivisiepoule.app.widget.wvddStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -153,9 +156,23 @@ class FaseDrieTest {
         assertNotNull("er komt nog een aftrap", g.volgendeAftrap); assertTrue(g.volgendeAftrap!! > nu)
         assertEquals(8, g.deelnemers); assertTrue(g.plek in 1..8)
         assertTrue(g.live)
+        assertEquals(g.ikTotaal, g.wedstrijden); assertTrue(g.ikIngevuld in 0..g.ikTotaal)
         val w = g.wvdd
         assertNotNull(w); w!!
-        assertEquals("09-8", w.id); assertNull("nog niet begonnen", w.stand)
+        // Net als de iPhone-widget: eerst een wedstrijd die nu bezig is (Wedstrijd van de Dag eerst)
+        val nuLive = st.liveWedstrijden()
+        if (nuLive.isEmpty()) {
+            assertEquals("09-8", w.id); assertNull("nog niet begonnen", w.stand); assertTrue(w.isWvdd)
+        } else {
+            val verwacht = nuLive.firstOrNull { it.second.isWvdD } ?: nuLive.first()
+            assertEquals(verwacht.second.id, w.id)
+        }
+        assertEquals("Op slot over 25 min", opSlotTekst(nu + 25 * 60_000L, nu))
+        assertEquals("Op slot over 2 dagen", opSlotTekst(nu + 50 * 3_600_000L, nu))
+        assertEquals("Koploper", achterTekst(g.copy(plek = 1, achter = 0)))
+        assertEquals("12 achter Speler 3", achterTekst(g.copy(plek = 4, achter = 12, koploper = "Speler 3")))
+        assertEquals("Rust", wvddStatus(w.copy(status = "rust"), nu))
+        assertEquals("za 17:00", wvddStatus(w.copy(status = "", aftrap = nu + 2 * 3_600_000L), nu))
 
         assertEquals("nog 25 min", hoeLang(nu + 25 * 60_000L, nu))
         assertEquals("nog 3 uur", hoeLang(nu + 3 * 3_600_000L, nu))

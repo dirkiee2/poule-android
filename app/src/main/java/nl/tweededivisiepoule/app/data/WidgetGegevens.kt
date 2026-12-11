@@ -21,6 +21,11 @@ data class WidgetGegevens(
     /** Hoeveel deelnemers klaar zijn met invullen. */
     val klaar: Int = 0,
     val deelnemers: Int = 0,
+    /** Jouw voortgang in de open ronde, zoals de iPhone-widget: "Jij: 6 van 9". */
+    val ikIngevuld: Int = 0,
+    val ikTotaal: Int = 0,
+    val ikKlaar: Boolean = false,
+    /** 0 = nog geen stand. */
     val plek: Int = 0,
     val punten: Int = 0,
     /** Punten achter de koploper (0 = jij bent koploper). */
@@ -28,6 +33,7 @@ data class WidgetGegevens(
     val koploper: String = "",
     /** Live tussenstand meegerekend? */
     val live: Boolean = false,
+    /** Wedstrijd die nu bezig is (Wedstrijd van de Dag eerst), anders de Wedstrijd van de Dag van de ronde. */
     val wvdd: WidgetWedstrijd? = null,
 )
 
@@ -45,6 +51,8 @@ data class WidgetWedstrijd(
     val minuut: String = "",
     val jij: String? = null,
     val punten: Int? = null,
+    /** Is dit de Wedstrijd van de Dag (anders een andere wedstrijd die nu bezig is)? */
+    val isWvdd: Boolean = true,
 )
 
 /** Rekent de widgetgegevens uit voor de ingelogde deelnemer (null zolang de gegevens nog niet geladen zijn). */
@@ -54,21 +62,26 @@ fun PouleState.widgetGegevens(nu: Long = tikMs): WidgetGegevens? {
     val ms = wedstrijden(r)
     val komend = ms.filter { !Tijd.opSlot(it, nu) && !Tijd.uitgesteld(it) }.map { Tijd.aftrap(it) }
     val status = klaarStatus(r)
+    val mijn = status.firstOrNull { it.p == ik }
+
+    // Jouw stand zoals op Thuis: met live standen zolang een ronde bezig is (net als de iPhone-widget)
     val bezig = rondesBezig().isNotEmpty()
-    val st = stand(metExtras = false, liveMee = bezig)
+    val laatste = laatsteAfgeslotenRonde()
+    val st = when {
+        bezig -> stand(metExtras = true, liveMee = true)
+        laatste > 0 -> stand(tot = laatste, metExtras = true)
+        else -> emptyList()
+    }
     val mij = st.firstOrNull { it.p == ik }
     val top = st.firstOrNull()
 
-    // Wedstrijd van de Dag: de live of eerstvolgende; anders de laatst gespeelde
-    val wvdds = rondeNummers.flatMap { rr -> wedstrijden(rr).filter { it.isWvdD }.map { rr to it } }
-    val gekozen = wvdds.firstOrNull { (_, m) -> live(m) != null && parseScore(m.result) == null }
-        ?: wvdds.filter { (_, m) -> parseScore(m.result) == null && !Tijd.uitgesteld(m) && Tijd.aftrap(m) > nu - 4 * 3_600_000L }
-            .minByOrNull { Tijd.aftrap(it.second) }
-        ?: wvdds.filter { (_, m) -> parseScore(m.result) != null }.maxByOrNull { Tijd.aftrap(it.second) }
+    // Live-widget: een wedstrijd die nu bezig is (Wedstrijd van de Dag eerst), anders de WvdD van de ronde
+    val nuLive = liveWedstrijden()
+    val gekozen = nuLive.firstOrNull { it.second.isWvdD } ?: nuLive.firstOrNull()
+        ?: startRonde().let { sr -> wedstrijden(sr).firstOrNull { it.isWvdD }?.let { sr to it } }
     val wvdd = gekozen?.let { (rr, m) ->
         val ls = live(m)
         val uitslag = parseScore(m.result)
-        val begonnen = Tijd.opSlot(m, nu)
         val jij = voorspelling(rr, ik)?.scores?.get(m.id)?.takeIf { parseScore(it) != null }
         WidgetWedstrijd(
             ronde = rr,
@@ -87,8 +100,9 @@ fun PouleState.widgetGegevens(nu: Long = tikMs): WidgetGegevens? {
                 else -> ""
             },
             minuut = ls?.minuut.orEmpty(),
-            jij = if (begonnen || rr == r) jij else null,
+            jij = jij,
             punten = if (uitslag != null || ls != null) punten(rr, m, ik)?.pts else null,
+            isWvdd = m.isWvdD,
         )
     }
 
@@ -100,10 +114,13 @@ fun PouleState.widgetGegevens(nu: Long = tikMs): WidgetGegevens? {
         wedstrijden = ms.size,
         klaar = status.count { it.klaar },
         deelnemers = spelers.size,
+        ikIngevuld = mijn?.n ?: 0,
+        ikTotaal = mijn?.totaal ?: 0,
+        ikKlaar = mijn?.klaar ?: false,
         plek = mij?.rank ?: 0,
         punten = mij?.pts ?: 0,
         achter = if (mij != null && top != null) (top.pts - mij.pts).coerceAtLeast(0) else 0,
-        koploper = top?.let { naam(it.p) }.orEmpty(),
+        koploper = top?.takeIf { it.p != ik }?.let { naam(it.p) }.orEmpty(),
         live = bezig,
         wvdd = wvdd,
     )

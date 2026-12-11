@@ -19,12 +19,22 @@ import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Column
+import androidx.glance.layout.ColumnScope
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.width
+import androidx.glance.LocalSize
+import androidx.glance.appwidget.SizeMode
+import androidx.compose.ui.unit.DpSize
+import androidx.glance.text.TextAlign
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -60,7 +70,7 @@ fun hoeLang(ms: Long, nu: Long): String {
 }
 
 @Composable
-private fun Kaart(context: Context, link: String, inhoud: @Composable () -> Unit) {
+private fun Kaart(context: Context, link: String, inhoud: @Composable ColumnScope.() -> Unit) {
     GlanceTheme {
         Column(
             modifier = GlanceModifier
@@ -107,37 +117,81 @@ private fun Klein(tekst: String) = Text(
 
 @Composable
 private fun Leeg(context: Context) = Kaart(context, "poule://thuis") {
-    Kop("Tweede Divisie Poule")
+    Kop("TWEEDE DIVISIE POULE")
     Spacer(GlanceModifier.height(6.dp))
-    Klein("Open de app één keer, dan staat hier je poule.")
+    Klein("Open de app om in te loggen")
 }
+
+private val SMAL = DpSize(110.dp, 110.dp)
+private val BREED = DpSize(250.dp, 110.dp)
+
+/** "Op slot over 2 dagen", zoals de iPhone-widget. */
+fun opSlotTekst(ms: Long, nu: Long): String = "Op slot " + Tijd.nogTekst(ms - nu).replaceFirst("nog ", "over ")
+
+private val dagUur = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.forLanguageTag("nl-NL"))
+
+/** Korte status van een wedstrijd: "67'", "Rust", "Afgelopen", "Uitslag", "za 14:30". */
+fun wvddStatus(w: WidgetWedstrijd, nu: Long): String = when (w.status) {
+    "bezig" -> w.minuut.ifEmpty { "Bezig" }
+    "rust" -> "Rust"
+    "klaar" -> "Afgelopen"
+    "uitslag" -> "Uitslag"
+    else -> Instant.ofEpochMilli(w.aftrap).atZone(ZoneId.of("Europe/Amsterdam")).format(dagUur)
+}
+
+/** "1–0", of de aftrap ("14:30") zolang er geen stand is. */
+private fun standTekst(w: WidgetWedstrijd) = w.stand?.replace("-", "–") ?: Tijd.klok(w.aftrap)
 
 // ---------- Volgende ronde ----------
 
 @Composable
-fun VolgendeRondeInhoud(context: Context, g: WidgetGegevens, nu: Long) = Kaart(context, "poule://ronde?r=${g.ronde}") {
-    Kop("Ronde ${g.ronde}")
-    Groot(g.volgendeAftrap?.let { hoeLang(it, nu) } ?: "Bezig")
-    Spacer(GlanceModifier.height(6.dp))
-    val gedaan = (g.wedstrijden - g.nogInvullen).coerceAtLeast(0)
-    if (g.volgendeAftrap != null && g.wedstrijden > 0) {
+fun VolgendeRondeInhoud(context: Context, g: WidgetGegevens, nu: Long, breed: Boolean = false) =
+    Kaart(context, "poule://ronde?r=${g.ronde}") {
+        val open = g.volgendeAftrap != null
+        Kop("VOLGENDE RONDE")
+        if (!open) {
+            Text("Geen ronde open", style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+            return@Kaart
+        }
+        Text("Ronde ${g.ronde}", style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 22.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        Klein(opSlotTekst(g.volgendeAftrap!!, nu))
+        Spacer(GlanceModifier.defaultWeight())
+        if (breed) {
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Column(modifier = GlanceModifier.defaultWeight()) { Voortgang(g) }
+                Spacer(GlanceModifier.width(16.dp))
+                Klein("${g.klaar} van ${g.deelnemers} klaar")
+            }
+        } else {
+            Voortgang(g)
+            Klein("${g.klaar} van ${g.deelnemers} klaar")
+        }
+    }
+
+@Composable
+private fun Voortgang(g: WidgetGegevens) {
+    if (g.ikKlaar) {
+        Text("✓ Alles ingevuld", style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+    } else {
+        Text("Jij: ${g.ikIngevuld} van ${g.ikTotaal}", style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+        Spacer(GlanceModifier.height(3.dp))
         LinearProgressIndicator(
-            progress = gedaan.toFloat() / g.wedstrijden,
+            progress = g.ikIngevuld.toFloat() / maxOf(g.ikTotaal, 1),
             modifier = GlanceModifier.fillMaxWidth().height(6.dp),
             color = GlanceTheme.colors.primary,
             backgroundColor = GlanceTheme.colors.secondaryContainer,
         )
-        Spacer(GlanceModifier.height(6.dp))
-        Gewoon(if (g.nogInvullen == 0) "Alles ingevuld" else "Nog ${g.nogInvullen} in te vullen", vet = g.nogInvullen > 0)
+        Spacer(GlanceModifier.height(3.dp))
     }
-    Klein("${g.klaar} van ${g.deelnemers} klaar")
 }
 
 class VolgendeRondeWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Responsive(setOf(SMAL, BREED))
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val g = WidgetOpslag.lees(context)
         provideContent {
-            if (g == null) Leeg(context) else VolgendeRondeInhoud(context, g, System.currentTimeMillis())
+            if (g == null) Leeg(context) else VolgendeRondeInhoud(context, g, System.currentTimeMillis(), LocalSize.current.width >= BREED.width)
         }
     }
 }
@@ -148,25 +202,33 @@ class VolgendeRondeOntvanger : GlanceAppWidgetReceiver() {
 
 // ---------- Jouw stand ----------
 
+/** "Koploper", "12 achter Speler 3", of leeg zonder stand. */
+fun achterTekst(g: WidgetGegevens): String = when {
+    g.plek == 0 -> ""
+    g.achter == 0 -> "Koploper"
+    else -> "${g.achter} achter ${g.koploper.ifEmpty { "de koploper" }}"
+}
+
 @Composable
 fun StandInhoud(context: Context, g: WidgetGegevens) = Kaart(context, "poule://stand") {
-    Kop(if (g.live) "Jouw stand · tussenstand" else "Jouw stand")
+    Kop(if (g.live) "STAND · LIVE" else "JOUW STAND")
+    Spacer(GlanceModifier.defaultWeight())
     Row(verticalAlignment = Alignment.Bottom) {
-        Groot(if (g.plek > 0) "${g.plek}e" else "–")
         Text(
-            "  ${g.punten} punten",
-            style = TextStyle(color = GlanceTheme.colors.onSurfaceVariant, fontSize = 14.sp),
+            if (g.plek > 0) "${g.plek}" else "–",
+            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 40.sp, fontWeight = FontWeight.Bold),
             maxLines = 1,
         )
+        if (g.plek > 0) {
+            Text("e", style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 20.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        }
     }
-    Spacer(GlanceModifier.height(4.dp))
-    Klein(
-        when {
-            g.plek == 1 -> "Je staat bovenaan"
-            g.achter > 0 -> "${g.achter} punten achter ${g.koploper}"
-            else -> "Gelijk met ${g.koploper}"
-        },
-    )
+    if (g.plek > 0) {
+        Gewoon("${g.punten} punten", vet = true)
+        Klein(achterTekst(g))
+    } else {
+        Klein("Nog geen stand")
+    }
 }
 
 class StandWidget : GlanceAppWidget() {
@@ -182,49 +244,86 @@ class StandOntvanger : GlanceAppWidgetReceiver() {
 
 // ---------- Wedstrijd van de Dag ----------
 
-fun wvddStatus(w: WidgetWedstrijd, nu: Long): String = when (w.status) {
-    "bezig" -> if (w.minuut.isNotEmpty()) "Live · ${w.minuut}" else "Live"
-    "rust" -> "Rust"
-    "klaar", "uitslag" -> "Afgelopen"
-    else -> hoeLang(w.aftrap, nu)
-}
+@Composable
+fun WvddInhoud(context: Context, w: WidgetWedstrijd?, nu: Long, breed: Boolean = false) =
+    Kaart(context, w?.let { "poule://ronde?r=${it.ronde}" } ?: "poule://thuis") {
+        if (w == null) {
+            Column(modifier = GlanceModifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalAlignment = Alignment.CenterVertically) {
+                Text("⚽", style = TextStyle(fontSize = 22.sp), maxLines = 1)
+                Klein("Geen wedstrijd")
+            }
+            return@Kaart
+        }
+        val bezig = w.status == "bezig" || w.status == "rust"
+        Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (w.isWvdd) "WEDSTRIJD VAN DE DAG" else "LIVE",
+                style = TextStyle(color = GlanceTheme.colors.primary, fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                modifier = GlanceModifier.defaultWeight(),
+            )
+            Text(
+                (if (w.status == "bezig") "● " else "") + wvddStatus(w, nu),
+                style = TextStyle(
+                    color = if (bezig) GlanceTheme.colors.error else GlanceTheme.colors.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                maxLines = 1,
+            )
+        }
+        Spacer(GlanceModifier.defaultWeight())
+        if (breed) {
+            Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(w.thuis, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 2, modifier = GlanceModifier.defaultWeight())
+                Text(standTekst(w), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 30.sp, fontWeight = FontWeight.Bold), maxLines = 1, modifier = GlanceModifier.padding(horizontal = 10.dp))
+                Text(w.uit, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.End), maxLines = 2, modifier = GlanceModifier.defaultWeight())
+            }
+        } else {
+            Text(w.thuis, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+            Text(w.uit, style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
+            Text(standTekst(w), style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 26.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        }
+        Spacer(GlanceModifier.defaultWeight())
+        JouwRegel(w)
+    }
 
 @Composable
-fun WvddInhoud(context: Context, w: WidgetWedstrijd?, nu: Long) = Kaart(context, w?.let { "poule://ronde?r=${it.ronde}" } ?: "poule://thuis") {
-    Kop("Wedstrijd van de Dag")
-    if (w == null) {
-        Spacer(GlanceModifier.height(6.dp))
-        Klein("Nog geen Wedstrijd van de Dag.")
-        return@Kaart
+private fun JouwRegel(w: WidgetWedstrijd) {
+    val v = w.jij
+    if (v != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Jij: ${v.replace("-", "–")}", style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 12.sp), maxLines = 1)
+            val p = w.punten
+            if (p != null && w.stand != null) {
+                Text(
+                    "  $p pt",
+                    style = TextStyle(
+                        color = when {
+                            p >= 10 -> GlanceTheme.colors.tertiary
+                            p > 0 -> GlanceTheme.colors.primary
+                            else -> GlanceTheme.colors.onSurfaceVariant
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = 1,
+                )
+            }
+        }
+    } else if (w.status.isEmpty()) {
+        Text("Nog niet ingevuld", style = TextStyle(color = GlanceTheme.colors.tertiary, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
     }
-    Spacer(GlanceModifier.height(4.dp))
-    Gewoon(w.thuis, vet = true)
-    Gewoon(w.uit, vet = true)
-    Spacer(GlanceModifier.height(4.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            w.stand?.replace("-", " – ") ?: Tijd.klok(w.aftrap),
-            style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 22.sp, fontWeight = FontWeight.Bold),
-            maxLines = 1,
-        )
-        Text(
-            "  " + wvddStatus(w, nu),
-            style = TextStyle(
-                color = if (w.status == "bezig") GlanceTheme.colors.error else GlanceTheme.colors.onSurfaceVariant,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-            maxLines = 1,
-        )
-    }
-    val jij = w.jij?.let { "Jij: ${it.replace("-", "–")}" } ?: "Nog niet ingevuld"
-    Klein(jij + (w.punten?.let { " · $it pnt" } ?: ""))
 }
 
 class WvddWidget : GlanceAppWidget() {
+    override val sizeMode = SizeMode.Responsive(setOf(SMAL, BREED))
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val g = WidgetOpslag.lees(context)
-        provideContent { if (g == null) Leeg(context) else WvddInhoud(context, g.wvdd, System.currentTimeMillis()) }
+        provideContent {
+            if (g == null) Leeg(context) else WvddInhoud(context, g.wvdd, System.currentTimeMillis(), LocalSize.current.width >= BREED.width)
+        }
     }
 }
 
