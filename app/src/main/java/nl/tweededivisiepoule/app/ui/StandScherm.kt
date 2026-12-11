@@ -419,7 +419,7 @@ private fun StandRegel(state: PouleState, rij: StandRij, verschil: Int, toonVers
 
 /** Plek in het klassement; de eerste drie in een gekleurd rondje (goud, zilver, brons). */
 @Composable
-private fun PlekGetal(rank: Int, modifier: Modifier) {
+internal fun PlekGetal(rank: Int, modifier: Modifier) {
     val sem = LocalPouleKleuren.current
     val kleur = when (rank) {
         1 -> sem.exactGoudContainer to sem.exactOpGoudContainer
@@ -449,7 +449,7 @@ private fun PlekGetal(rank: Int, modifier: Modifier) {
 }
 
 @Composable
-private fun VerschilLabel(verschil: Int, tonen: Boolean, modifier: Modifier) {
+internal fun VerschilLabel(verschil: Int, tonen: Boolean, modifier: Modifier) {
     val sem = LocalPouleKleuren.current
     Box(modifier, contentAlignment = Alignment.CenterStart) {
         if (!tonen || verschil == 0) {
