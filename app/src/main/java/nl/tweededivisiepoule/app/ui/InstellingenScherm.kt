@@ -31,12 +31,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -80,7 +85,10 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import nl.tweededivisiepoule.app.BuildConfig
 import nl.tweededivisiepoule.app.data.PouleState
+import nl.tweededivisiepoule.app.data.SessieBeheer
+import nl.tweededivisiepoule.app.data.verberg
 import nl.tweededivisiepoule.app.kern.PouleInstellingen
 import nl.tweededivisiepoule.app.melding.Meldingen
 import nl.tweededivisiepoule.app.melding.Registratie
@@ -97,12 +105,13 @@ fun InstellingenScherm(
     onThemaStand: (PouleThemaStand) -> Unit,
     accent: PouleAccent,
     onAccent: (PouleAccent) -> Unit,
-    startTab: HoofdTab,
-    onStartTab: (HoofdTab) -> Unit,
+    startKeuze: String,
+    onStartKeuze: (String) -> Unit,
     claudeMagNaam: Boolean,
     onClaudeMagNaam: (Boolean) -> Unit,
     onUitloggen: () -> Unit,
     onTerug: () -> Unit,
+    sessie: SessieBeheer? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -111,6 +120,9 @@ fun InstellingenScherm(
     var bijnaam by rememberSaveable(profiel.nick) { mutableStateOf(profiel.nick) }
     var statusBericht by remember { mutableStateOf<String?>(null) }
     var toonClubSheet by remember { mutableStateOf(false) }
+    var vraagUitloggen by remember { mutableStateOf(false) }
+    var toonVerwijderen by remember { mutableStateOf(false) }
+    var toonVerborgen by remember { mutableStateOf(false) }
 
     val fotoKiezer = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
@@ -122,9 +134,9 @@ fun InstellingenScherm(
                     runCatching {
                         state.slaProfielfotoOp(verwerkt.kleinDataUri, verwerkt.grootDataUri, verwerkt.sleutel)
                     }.onSuccess {
-                        statusBericht = "Profielfoto opgeslagen."
+                        statusBericht = "Opgeslagen."
                     }.onFailure {
-                        statusBericht = "Profielfoto opslaan lukte niet."
+                        statusBericht = OPSLAAN_MISLUKT
                     }
                 } else {
                     statusBericht = "Deze afbeelding kon niet worden gelezen."
@@ -177,7 +189,28 @@ fun InstellingenScherm(
                 }
             }
 
-            // 1. Profiel
+            // 1. Account (zoals de iPhone-app: bovenaan)
+            item(key = "account") {
+                InstellingenKaart(titel = "Account") {
+                    InfoRij("Deelnemer", state.ik)
+                    if (state.email.isNotBlank()) InfoRij("E-mailadres", state.email)
+                    OutlinedButton(
+                        onClick = { if (state.proef) onUitloggen() else vraagUitloggen = true },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (state.proef) "Voorbeeld stoppen" else "Uitloggen")
+                    }
+                    TextButton(
+                        onClick = { toonVerwijderen = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) {
+                        Text("Account verwijderen")
+                    }
+                }
+            }
+
+            // 2. Profielfoto en profiel
             item(key = "profiel") {
                 InstellingenKaart(titel = "Profiel") {
                     Row(
@@ -202,20 +235,19 @@ fun InstellingenScherm(
                                 ) {
                                     Icon(Icons.Rounded.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Foto")
+                                    Text(if (profiel.foto.isNotBlank()) "Andere foto kiezen" else "Foto kiezen")
                                 }
                                 if (profiel.foto.isNotBlank()) {
                                     TextButton(
                                         onClick = {
                                             scope.launch {
-                                                runCatching { state.verwijderProfielfoto() }
-                                                statusBericht = "Profielfoto verwijderd."
+                                                statusBericht = if (runCatching { state.verwijderProfielfoto() }.isSuccess) "Opgeslagen." else OPSLAAN_MISLUKT
                                             }
                                         },
                                     ) {
                                         Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text("Weg")
+                                        Text("Weghalen")
                                     }
                                 }
                             }
@@ -229,8 +261,8 @@ fun InstellingenScherm(
                     ) {
                         OutlinedTextField(
                             value = bijnaam,
-                            onValueChange = { bijnaam = it.take(24) },
-                            label = { Text("Bijnaam (optioneel)") },
+                            onValueChange = { bijnaam = it.take(20) },
+                            label = { Text("Bijnaam") },
                             singleLine = true,
                             modifier = Modifier.weight(1f),
                         )
@@ -238,8 +270,8 @@ fun InstellingenScherm(
                             onClick = {
                                 scope.launch {
                                     runCatching { state.slaProfielVeldenOp(mapOf("nick" to bijnaam.trim())) }
-                                        .onSuccess { statusBericht = "Bijnaam opgeslagen." }
-                                        .onFailure { statusBericht = "Bijnaam opslaan lukte niet." }
+                                        .onSuccess { statusBericht = "Opgeslagen." }
+                                        .onFailure { statusBericht = OPSLAAN_MISLUKT }
                                 }
                             },
                             enabled = bijnaam.trim() != profiel.nick.trim(),
@@ -264,15 +296,29 @@ fun InstellingenScherm(
                         ) {
                             Column {
                                 Text("Lievelingsclub", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(profiel.fav.ifBlank { "Geen gekozen" }, style = MaterialTheme.typography.bodyLarge)
+                                Text(profiel.fav.ifBlank { "Geen" }, style = MaterialTheme.typography.bodyLarge)
                             }
                             Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
+
+                    KeuzeRij(
+                        label = "Openen op",
+                        opties = START_KEUZES,
+                        gekozen = startKeuze,
+                        onKies = { id ->
+                            onStartKeuze(id)
+                            scope.launch { runCatching { state.slaProfielVeldenOp(mapOf("startTab" to id)) } }
+                        },
+                    )
+                    Voetnoot(
+                        "Je bijnaam (hooguit 20 tekens) zien de anderen in de stand en bij de voorspellingen. " +
+                            "De anderen zien je foto in de stand. De foto wordt vierkant uitgesneden.",
+                    )
                 }
             }
 
-            // 2. Uiterlijk (Material You)
+            // 3. Uiterlijk (Material You)
             item(key = "uiterlijk") {
                 InstellingenKaart(titel = "Uiterlijk (Material You)") {
                     Text(
@@ -369,36 +415,9 @@ fun InstellingenScherm(
                 }
             }
 
-            // 3. Voorkeuren
+            // 4. Invullen
             item(key = "voorkeuren") {
-                InstellingenKaart(titel = "Voorkeuren") {
-                    Text(
-                        text = "Starttabblad",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        HoofdTab.entries.forEachIndexed { idx, tab ->
-                            SegmentedButton(
-                                selected = startTab == tab,
-                                onClick = {
-                                    onStartTab(tab)
-                                    scope.launch { runCatching { state.slaProfielVeldenOp(mapOf("startTab" to tab.id)) } }
-                                },
-                                shape = SegmentedButtonDefaults.itemShape(idx, HoofdTab.entries.size),
-                                icon = {},
-                                label = {
-                                    Text(
-                                        text = tab.titel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                            )
-                        }
-                    }
-
+                InstellingenKaart(titel = "Invullen") {
                     SchakelRij(
                         titel = "Snel invullen",
                         uitleg = "Springt na één cijfer vanzelf naar het volgende vakje",
@@ -408,7 +427,7 @@ fun InstellingenScherm(
                 }
             }
 
-            // 4. Meldingen (`profiles/<naam>.notif`)
+            // 5. Meldingen (`profiles/<naam>.notif`)
             item(key = "meldingen") {
                 val n = profiel.notif
                 fun updateNotif(nieuw: MeldingVoorkeuren) {
@@ -416,21 +435,19 @@ fun InstellingenScherm(
                 }
                 InstellingenKaart(titel = "Meldingen") {
                     MeldingenStatus(proef = state.proef, speler = state.ik)
-                    SchakelRij("Herinneringen vóór de aftrap", null, n.herinnering) { updateNotif(n.copy(herinnering = it)) }
-                    SchakelRij("Live doelpunten · Wedstrijd van de Dag", null, n.doelpuntenWvdd) { updateNotif(n.copy(doelpuntenWvdd = it)) }
-                    SchakelRij("Live doelpunten · Alle wedstrijden", null, n.doelpunten) { updateNotif(n.copy(doelpunten = it)) }
-                    SchakelRij("Ronde is klaar (met jouw punten)", null, n.rondeKlaar) { updateNotif(n.copy(rondeKlaar = it)) }
-                    SchakelRij("Terugblik en voorbeschouwing", null, n.terugblik) { updateNotif(n.copy(terugblik = it, voorbeschouwing = it)) }
-                    SchakelRij("Seizoensprijzen", null, n.prijzen) { updateNotif(n.copy(prijzen = it)) }
+                    MELDING_SOORTEN.forEach { (sleutel, titel, uitleg) ->
+                        SchakelRij(titel, uitleg, n.aan(sleutel)) { updateNotif(n.met(sleutel, it)) }
+                    }
+                    Voetnoot("Deze keuzes gelden ook voor je andere toestellen.")
                 }
             }
 
-            // 5. Privacy
+            // 6. Privacy
             item(key = "privacy") {
                 InstellingenKaart(titel = "Privacy") {
                     SchakelRij(
                         titel = "Claude mag mijn naam gebruiken",
-                        uitleg = "Staat dit uit, dan krijg je een schuilnaam in alle teksten die naar Claude gaan.",
+                        uitleg = null,
                         aan = claudeMagNaam,
                         onWijzig = onClaudeMagNaam,
                     )
@@ -466,26 +483,87 @@ fun InstellingenScherm(
                             }
                         }
                     }
+                    if (state.verborgen.isNotEmpty()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(MaterialTheme.shapes.small)
+                                .clickable { toonVerborgen = true }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("Verborgen deelnemers", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                            Text(
+                                "${state.verborgen.size}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Voetnoot(
+                        "Zonder naam krijgt Claude alleen \"Deelnemer A\" in plaats van je naam. " +
+                            "In de app zie je de teksten gewoon met je eigen naam.",
+                    )
                 }
             }
 
-            // 6. Account
-            item(key = "account") {
-                InstellingenKaart(titel = "Account") {
-                    if (state.email.isNotBlank()) {
-                        Text(
-                            text = "Ingelogd als ${state.email}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = onUitloggen,
+            // 7. Over de app
+            item(key = "over") {
+                InstellingenKaart(titel = "Over de app") {
+                    InfoRij("Versie", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                }
+            }
+        }
+    }
+
+    if (vraagUitloggen) {
+        AlertDialog(
+            onDismissRequest = { vraagUitloggen = false },
+            title = { Text("Wil je uitloggen?") },
+            confirmButton = {
+                TextButton(
+                    onClick = { vraagUitloggen = false; onUitloggen() },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Uitloggen") }
+            },
+            dismissButton = { TextButton(onClick = { vraagUitloggen = false }) { Text("Annuleer") } },
+        )
+    }
+
+    if (toonVerwijderen) {
+        AccountVerwijderenVenster(
+            sessie = sessie,
+            hulpUrl = state.hulpUrl,
+            onSluit = { toonVerwijderen = false },
+        )
+    }
+
+    if (toonVerborgen) {
+        ModalBottomSheet(onDismissRequest = { toonVerborgen = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Verborgen deelnemers", style = MaterialTheme.typography.titleLarge)
+                state.verborgen.sorted().forEach { p ->
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(if (state.proef) "Voorbeeldmodus stoppen" else "Uitloggen")
+                        Text(p, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        TextButton(onClick = {
+                            scope.launch { state.verberg(p, false)?.let { statusBericht = it } }
+                        }) { Text("Toon weer") }
                     }
                 }
+                if (state.verborgen.isEmpty()) {
+                    Text("Je hebt niemand verborgen.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
             }
         }
     }
@@ -629,7 +707,7 @@ private fun MeldingenStatus(proef: Boolean, speler: String) {
     }
     if (aan) {
         Text(
-            text = "Meldingen staan aan op dit toestel. Wat je hieronder kiest, geldt voor al je toestellen.",
+            text = "Meldingen staan aan op dit toestel.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -663,3 +741,108 @@ private fun openMeldingInstellingen(context: android.content.Context) {
     }
 }
 
+
+private const val OPSLAAN_MISLUKT = "Opslaan lukte niet. Controleer je verbinding en probeer het opnieuw."
+
+/** "Openen op", zoals in de iPhone-app (`last` = het tabblad waar je de vorige keer was). */
+val START_KEUZES: List<Pair<String, String>> = listOf(
+    "thuis" to "Thuis",
+    "last" to "Laatst gebruikte tabblad",
+    "ronde" to "Ronde",
+    "stand" to "Stand",
+    "competitie" to "Competitie",
+)
+
+/** Sleutel, naam, uitleg (zoals `NOTIF_TYPES` in de webapp en `MeldingenSectie` in de iPhone-app). */
+private val MELDING_SOORTEN: List<Triple<String, String, String>> = listOf(
+    Triple("herinnering", "Herinnering om in te vullen", "Als je de volgende ronde nog niet helemaal hebt ingevuld: vrijdagochtend, de avond ervoor en kort voor de aftrap."),
+    Triple("uitslag", "Ronde klaar", "Wie de ronde won en jouw plek in het klassement."),
+    Triple("terugblik", "Terugblik van de ronde", "Als het verslag van de ronde klaar is."),
+    Triple("voorbeschouwing", "Voorbeschouwing", "Een dag of twee voor de ronde."),
+    Triple("prijzen", "Seizoensprijzen", "Halverwege en aan het eind van het seizoen."),
+    Triple("doelpuntenWvdd", "Live: Wedstrijd van de Dag", "Bij elk doelpunt en het eindsignaal, met hoe jouw voorspelling ervoor staat."),
+    Triple("doelpunten", "Live: alle wedstrijden", "Bij elk doelpunt en eindsignaal van álle wedstrijden (op zaterdagmiddag zijn dat er veel)."),
+)
+
+private fun MeldingVoorkeuren.aan(k: String): Boolean = when (k) {
+    "herinnering" -> herinnering
+    "uitslag" -> uitslag
+    "terugblik" -> terugblik
+    "voorbeschouwing" -> voorbeschouwing
+    "prijzen" -> prijzen
+    "doelpuntenWvdd" -> doelpuntenWvdd
+    "doelpunten" -> doelpunten
+    else -> false
+}
+
+private fun MeldingVoorkeuren.met(k: String, v: Boolean): MeldingVoorkeuren = when (k) {
+    "herinnering" -> copy(herinnering = v)
+    "uitslag" -> copy(uitslag = v)
+    "terugblik" -> copy(terugblik = v)
+    "voorbeschouwing" -> copy(voorbeschouwing = v)
+    "prijzen" -> copy(prijzen = v)
+    "doelpuntenWvdd" -> copy(doelpuntenWvdd = v)
+    "doelpunten" -> copy(doelpunten = v)
+    else -> this
+}
+
+@Composable
+private fun InfoRij(label: String, waarde: String) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Text(
+            waarde,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun Voetnoot(tekst: String) {
+    Text(tekst, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+/** Een rij met de huidige keuze; tikken opent een menu met de opties. */
+@Composable
+private fun KeuzeRij(label: String, opties: List<Pair<String, String>>, gekozen: String, onKies: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Surface(
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { open = true },
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column {
+                    Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(opties.firstOrNull { it.first == gekozen }?.second ?: opties.first().second, style = MaterialTheme.typography.bodyLarge)
+                }
+                Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            opties.forEach { (id, naam) ->
+                DropdownMenuItem(
+                    text = { Text(naam) },
+                    onClick = { open = false; onKies(id) },
+                    trailingIcon = if (id == gekozen) {
+                        { Icon(Icons.Rounded.Check, contentDescription = "Gekozen") }
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+    }
+}
