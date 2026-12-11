@@ -10,6 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.github.takahirom.roborazzi.RobolectricDeviceQualifiers
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -40,6 +42,12 @@ import nl.tweededivisiepoule.app.ui.CompetitieScherm
 import nl.tweededivisiepoule.app.ui.CompDeel
 import nl.tweededivisiepoule.app.ui.DeelnemerRondePagina
 import nl.tweededivisiepoule.app.ui.DeelnemerPagina
+import nl.tweededivisiepoule.app.ui.LoginScherm
+import nl.tweededivisiepoule.app.ui.KoppelScherm
+import nl.tweededivisiepoule.app.data.SessieBeheer
+import nl.tweededivisiepoule.app.kern.PouleInstellingen
+import androidx.test.core.app.ApplicationProvider
+import android.content.Context
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -293,5 +301,41 @@ class GelijkMetIphoneTest {
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/28-deelnemer.png")
+    }
+
+    private fun maakSessie(): SessieBeheer {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val inst = PouleInstellingen(spelers = Proefdata.spelers, webadres = "https://voorbeeld.web.app")
+        return SessieBeheer(ctx, inst, CoroutineScope(SupervisorJob() + Dispatchers.Main), ctx.getSharedPreferences("test-sessie", Context.MODE_PRIVATE))
+    }
+
+    @Test
+    fun inloggen() {
+        val sessie = maakSessie()
+        composeRule.setContent {
+            PouleTheme(themaStand = PouleThemaStand.LICHT, accent = PouleAccent.BLAUW, forceerDynamicUit = true) {
+                LoginScherm(sessie)
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithText("Nog geen account? Maak er een aan").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Log in met hetzelfde account als in de webapp.").fetchSemanticsNodes().isNotEmpty())
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/29-inloggen.png")
+    }
+
+    @Test
+    fun koppelen() {
+        val sessie = maakSessie()
+        composeRule.setContent {
+            PouleTheme(themaStand = PouleThemaStand.DONKER, accent = PouleAccent.BLAUW, forceerDynamicUit = true) {
+                KoppelScherm(sessie)
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithText("Kies je naam").fetchSemanticsNodes().isNotEmpty())
+        composeRule.onAllNodesWithText(Proefdata.spelers[1]).onFirst().performClick()
+        composeRule.waitForIdle()
+        assertTrue(composeRule.onAllNodesWithText("Ja, ik ben ${Proefdata.spelers[1]}").fetchSemanticsNodes().isNotEmpty())
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/30-koppelen.png")
     }
 }
