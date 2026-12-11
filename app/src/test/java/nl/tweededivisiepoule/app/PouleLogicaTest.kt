@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import nl.tweededivisiepoule.app.data.PouleState
+import nl.tweededivisiepoule.app.data.watAls
 import nl.tweededivisiepoule.app.data.Proefdata
 import nl.tweededivisiepoule.app.kern.PouleKern
 import nl.tweededivisiepoule.app.model.Makers
@@ -100,9 +101,9 @@ class PouleLogicaTest {
         assertTrue(officieel.first().pts > 0)
         assertTrue(live.first().pts >= officieel.first().pts)
 
-        val watAls = state.watAlsStand()
-        assertEquals(8, watAls.size)
-        assertTrue(watAls.all { (it.ex ?: 0) >= 0 })
+        val watAls = requireNotNull(state.watAls())
+        assertEquals(8, watAls.rijen.size)
+        assertTrue(watAls.rijen.all { it.extra >= 0 && it.pts == it.nu + it.extra })
 
         val comp = state.competitieStand(liveMee = false, soort = StandSoort.TOTAAL)
         assertEquals(18, comp.size)

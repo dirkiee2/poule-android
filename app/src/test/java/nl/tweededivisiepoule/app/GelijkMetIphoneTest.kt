@@ -33,6 +33,9 @@ import nl.tweededivisiepoule.app.ui.START_KEUZES
 import nl.tweededivisiepoule.app.ui.theme.PouleAccent
 import nl.tweededivisiepoule.app.ui.theme.PouleThemaStand
 import nl.tweededivisiepoule.app.ui.theme.PouleTheme
+import androidx.compose.foundation.layout.PaddingValues
+import nl.tweededivisiepoule.app.ui.StandScherm
+import nl.tweededivisiepoule.app.data.watAls
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -132,5 +135,61 @@ class GelijkMetIphoneTest {
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/21-rondeoverzicht.png")
+    }
+    @Test
+    fun watAlsRekentZoalsDeIphoneApp() {
+        val state = maakState()
+        val w = requireNotNull(state.watAls())
+        val basis = state.stand(tot = state.laatsteAfgeslotenRonde(), metExtras = false)
+        assertEquals(basis.size, w.rijen.size)
+        // "Nu" is de vaste stand na de laatste afgesloten ronde, zonder extra punten.
+        val nu = basis.associate { it.p to it.pts }
+        w.rijen.forEach { x ->
+            assertEquals(nu[x.p], x.nu)
+            assertTrue(x.topscorer == 0 || x.topscorer == 30)
+            assertEquals(x.nuPlek - x.rank, x.verschil)
+        }
+        assertTrue(w.rijen.zipWithNext().all { (a, b) -> a.pts >= b.pts })
+        assertTrue(w.rondesOver > 0)
+        assertTrue(w.maxOver >= w.rondesOver * 10)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h2400dp")
+    fun standOfficieelMetWatAls() {
+        val state = maakState()
+        composeRule.setContent {
+            PouleTheme(themaStand = PouleThemaStand.LICHT, accent = PouleAccent.BLAUW, forceerDynamicUit = true) {
+                CompositionLocalProvider(LocalNavigatie provides Navigatie()) {
+                    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+                        if (state.geladen) StandScherm(state, PaddingValues(0.dp), startOfficieel = true)
+                    }
+                }
+            }
+        }
+        composeRule.waitUntil(30_000) {
+            composeRule.onAllNodesWithText("Als het seizoen nu stopt").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/22-stand-officieel.png")
+    }
+
+    @Test
+    fun standLiveMetWissel() {
+        val state = maakState()
+        composeRule.setContent {
+            PouleTheme(themaStand = PouleThemaStand.DONKER, accent = PouleAccent.BLAUW, forceerDynamicUit = true) {
+                CompositionLocalProvider(LocalNavigatie provides Navigatie()) {
+                    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+                        if (state.geladen) StandScherm(state, PaddingValues(0.dp))
+                    }
+                }
+            }
+        }
+        composeRule.waitUntil(30_000) {
+            composeRule.onAllNodesWithText("Officieel").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/23-stand-live-donker.png")
     }
 }
