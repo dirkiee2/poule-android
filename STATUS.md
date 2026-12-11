@@ -29,7 +29,7 @@
   - Tests: `FaseDrieTest` (meldingen met knoppen en groep, links, scorebord, widgets, crashmelder).
 - **Na fase 3 (branch `fase-4/logos-en-links`):**
   - Echte clublogo's (`ui/ClubLogos.kt`, `ClubEmbleem`): van de website (`<webadres>/logos/<slug>.png`, zelfde `slug` als de webapp), 30 dagen op het toestel bewaard; zonder logo of verbinding de beginletters. De logo's staan dus niet in deze openbare repository.
-  - Weblinks direct in de app (App Links): `https://<webadres>/?tab=…` (alleen `/` en `/index.html`) opent de app op het juiste scherm. De host komt bij het bouwen uit `poule_instellingen.json` (`pouleHost` in `build.gradle.kts`). **Werkt pas als** `poule-app` het bestand `/.well-known/assetlinks.json` serveert met de SHA-256-vingerafdruk van de ondertekensleutel; die staat na elke verspreiding in de samenvatting van de taak *Naar Firebase App Distribution*.
+  - Weblinks direct in de app (App Links): `https://<webadres>/?tab=…` (alleen `/` en `/index.html`) opent de app op het juiste scherm. De host komt bij het bouwen uit `poule_instellingen.json` (`pouleHost` in `build.gradle.kts`). **Werkt pas als** de SHA-256-vingerafdruk van de ondertekensleutel in de Firebase-console staat (Projectinstellingen → Android-app → Vingerafdruk toevoegen). Firebase Hosting maakt `/.well-known/assetlinks.json` daar zelf van; een eigen bestand in `poule-app` wordt genegeerd. De vingerafdruk staat na elke verspreiding in de samenvatting van de taak *Naar Firebase App Distribution*.
   - Tests: `LogoEnLinkTest`, `AppBestandenTest` (puntentelling zit echt in de app; de verspreidtaak weigert ook een .apk zonder `punten.mjs`).
 - **Eenmalige instellingen (allemaal klaar):**
   - Android-app (`nl.tweededivisiepoule.app`) met SHA-1 toegevoegd in Firebase; `firestore.rules` gepubliceerd.
@@ -51,4 +51,4 @@
 - Gebouwd (zie hierboven), clublogo's ook.
 
 ### Fase 3 — Typisch Android: pushmeldingen, widgets & live-melding
-- Gebouwd (zie hierboven), weblinks ook (wacht op `assetlinks.json` in `poule-app`).
+- Gebouwd (zie hierboven), weblinks ook (wacht op de SHA-256-vingerafdruk in de Firebase-console).
