@@ -36,6 +36,8 @@ import nl.tweededivisiepoule.app.ui.theme.PouleTheme
 import androidx.compose.foundation.layout.PaddingValues
 import nl.tweededivisiepoule.app.ui.StandScherm
 import nl.tweededivisiepoule.app.data.watAls
+import nl.tweededivisiepoule.app.ui.CompetitieScherm
+import nl.tweededivisiepoule.app.ui.CompDeel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -191,5 +193,64 @@ class GelijkMetIphoneTest {
         }
         composeRule.waitForIdle()
         composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/23-stand-live-donker.png")
+    }
+    @Test
+    @Config(qualifiers = "w412dp-h2400dp")
+    fun competitieClubs() {
+        val state = maakState()
+        composeRule.setContent {
+            PouleTheme(themaStand = PouleThemaStand.LICHT, accent = PouleAccent.BLAUW, forceerDynamicUit = true) {
+                CompositionLocalProvider(LocalNavigatie provides Navigatie()) {
+                    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+                        if (state.geladen) CompetitieScherm(state, PaddingValues(0.dp), startDeel = CompDeel.CLUBS)
+                    }
+                }
+            }
+        }
+        composeRule.waitUntil(30_000) {
+            composeRule.onAllNodesWithText("Puntenaftrek", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/24-competitie-clubs.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h2400dp")
+    fun competitieTopscorers() {
+        val state = maakState()
+        composeRule.setContent {
+            PouleTheme(themaStand = PouleThemaStand.DONKER, accent = PouleAccent.BLAUW, forceerDynamicUit = true) {
+                CompositionLocalProvider(LocalNavigatie provides Navigatie()) {
+                    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+                        if (state.geladen) CompetitieScherm(state, PaddingValues(0.dp), startDeel = CompDeel.TOPSCORERS)
+                    }
+                }
+            }
+        }
+        composeRule.waitUntil(30_000) {
+            composeRule.onAllNodesWithText("Bron: VI.nl", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/25-competitie-topscorers.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h2400dp")
+    fun competitieExtra() {
+        val state = maakState()
+        composeRule.setContent {
+            PouleTheme(themaStand = PouleThemaStand.LICHT, accent = PouleAccent.BLAUW, forceerDynamicUit = true) {
+                CompositionLocalProvider(LocalNavigatie provides Navigatie()) {
+                    Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize()) {
+                        if (state.geladen) CompetitieScherm(state, PaddingValues(0.dp), startDeel = CompDeel.EXTRA)
+                    }
+                }
+            }
+        }
+        composeRule.waitUntil(30_000) {
+            composeRule.onAllNodesWithText("Eindstand van jou", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.waitForIdle()
+        composeRule.onRoot().captureRoboImage("build/outputs/roborazzi/26-competitie-extra.png")
     }
 }
