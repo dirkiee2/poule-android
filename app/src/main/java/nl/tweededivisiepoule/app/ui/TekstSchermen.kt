@@ -259,7 +259,7 @@ fun CompacteRegel(c: CompactRegel) {
             textAlign = TextAlign.End,
             modifier = Modifier.width(44.dp),
         )
-        ClubInitiaalRondje(club = c.club, grootte = 20.dp)
+        ClubEmbleem(club = c.club, grootte = 20.dp)
         when (c.soort) {
             "rood" -> KaartjeVorm(rood = true, klein = true)
             "geelrood" -> Row { KaartjeVorm(rood = false, klein = true); KaartjeVorm(rood = true, klein = true) }
@@ -405,7 +405,7 @@ private fun BlokTabel(
                     )
                     Beweging(r.plek, r.was)
                     if (clubs) {
-                        ClubInitiaalRondje(club = r.naam, grootte = 22.dp)
+                        ClubEmbleem(club = r.naam, grootte = 22.dp)
                     } else {
                         SpelerAvatar(naam = state.naam(r.naam), fotoDataUri = state.foto(r.naam), grootte = 22.dp, isIk = r.naam == state.ik)
                     }
@@ -736,10 +736,10 @@ private fun NieuwsLogos(clubs: List<String>) {
         val c = clubs.take(2)
         when (c.size) {
             0 -> Icon(Icons.Rounded.Newspaper, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            1 -> ClubInitiaalRondje(club = c[0], grootte = 34.dp)
+            1 -> ClubEmbleem(club = c[0], grootte = 34.dp)
             else -> Box(Modifier.size(40.dp)) {
-                ClubInitiaalRondje(club = c[0], grootte = 26.dp)
-                Box(Modifier.offset(x = 14.dp, y = 14.dp)) { ClubInitiaalRondje(club = c[1], grootte = 26.dp) }
+                ClubEmbleem(club = c[0], grootte = 26.dp)
+                Box(Modifier.offset(x = 14.dp, y = 14.dp)) { ClubEmbleem(club = c[1], grootte = 26.dp) }
             }
         }
     }

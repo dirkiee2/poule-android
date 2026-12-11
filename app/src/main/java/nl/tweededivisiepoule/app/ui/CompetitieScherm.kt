@@ -147,7 +147,7 @@ fun CompetitieScherm(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.width(20.dp),
                                     )
-                                    ClubInitiaalRondje(club = rij.club, grootte = 26.dp)
+                                    ClubEmbleem(club = rij.club, grootte = 26.dp)
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text(
                                             text = rij.club,

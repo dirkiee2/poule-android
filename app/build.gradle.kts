@@ -33,6 +33,12 @@ abstract class KopieerPuntenKern : DefaultTask() {
     }
 }
 
+fun pouleHost(): String {
+    val f = file("src/main/assets/poule_instellingen.json")
+    val adres = if (f.exists()) Regex("\"webadres\"\\s*:\\s*\"([^\"]*)\"").find(f.readText())?.groupValues?.get(1) else null
+    return adres?.substringAfter("://")?.substringBefore('/')?.takeIf { it.isNotBlank() } ?: "poule.invalid"
+}
+
 val kopieerPuntenKern = tasks.register<KopieerPuntenKern>("kopieerPuntenKern") {
     bron.set(rootProject.layout.projectDirectory.file("kern/punten.mjs"))
 }
@@ -49,6 +55,8 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Host van de poule-website voor App Links; alleen bij een echte bouw bekend (zie instellen.py).
+        manifestPlaceholders["pouleHost"] = pouleHost()
     }
 
     signingConfigs {

@@ -20,7 +20,6 @@
   - Nieuws, Terugblik (met blokken) & Voorbeschouwing, *Jouw ronde*, Vorige ronde, Seizoensprijzen, *Jouw seizoen* (verhalen, delen als plaatje) en de zwevende live-balk.
   - Thuis volgt dezelfde volgorde van kaarten als de iPhone-app.
   - Proefmodus heeft verzonnen teksten (terugblik, voorbeschouwing, jouw ronde, nieuws, prijzen); 11 nieuwe schermafbeeldingen (`FaseTweeScreenshotTest`) en `TekstGegevensTest`.
-  - Nog niet gedaan uit het plan: echte clublogo's (`webadres/logos/<slug>.png`); de app toont nu de beginletters van de club.
 - **Fase 3 (gebouwd op branch `fase-3/android-eigen`, nog niet samengevoegd):**
   - Pushmeldingen (FCM, `melding/`): toestemming vragen, aanmelden in `pushapp/<token>` (`platform: 'android'`, afmelden bij uitloggen), vier kanalen (Herinneringen, Live doelpunten, Ronde/terugblik/prijzen, Live scorebord), gegroepeerd per ronde of wedstrijd, knoppen **Invullen** en **Herinner me over 1 uur**, tikken opent het juiste scherm (`LinkVerzoek`, ook `poule://…`).
   - Live scorebord op het vergrendelscherm (`LiveScorebord`): doorlopende stille melding met tussenstanden, jouw punten en plek, lopende klok; op Android 16 als *Live Update*. Aan/uit in Instellingen → Meldingen.
@@ -28,7 +27,10 @@
   - Crashmelder (`fout/Foutmelder`): bij vastlopen meteen bewaren, bij de volgende start excuus + melding naar `poule-hulp` (`bron: 'android'`).
   - **Hoort bij een wijziging in `poule-app`** (eigen pull request): Android krijgt alleen gegevens in de melding (`appbericht.mjs`, `fcm.mjs`, `meldingen.mjs`, `hulp.mjs`), het live scorebord komt uit `cloudflare/liveact.mjs` (`start: 'android'`), en Beheer noemt Android-toestellen en -crashes "Android-app". Geen nieuwe `firestore.rules`.
   - Tests: `FaseDrieTest` (meldingen met knoppen en groep, links, scorebord, widgets, crashmelder).
-  - Nog niet gedaan: weblinks van de poule direct in de app openen (vraagt een `assetlinks.json` op de website met de vingerafdruk van de ondertekensleutel).
+- **Na fase 3 (branch `fase-4/logos-en-links`):**
+  - Echte clublogo's (`ui/ClubLogos.kt`, `ClubEmbleem`): van de website (`<webadres>/logos/<slug>.png`, zelfde `slug` als de webapp), 30 dagen op het toestel bewaard; zonder logo of verbinding de beginletters. De logo's staan dus niet in deze openbare repository.
+  - Weblinks direct in de app (App Links): `https://<webadres>/?tab=…` (alleen `/` en `/index.html`) opent de app op het juiste scherm. De host komt bij het bouwen uit `poule_instellingen.json` (`pouleHost` in `build.gradle.kts`). **Werkt pas als** `poule-app` het bestand `/.well-known/assetlinks.json` serveert met de SHA-256-vingerafdruk van de ondertekensleutel; die staat na elke verspreiding in de samenvatting van de taak *Naar Firebase App Distribution*.
+  - Tests: `LogoEnLinkTest`, `AppBestandenTest` (puntentelling zit echt in de app; de verspreidtaak weigert ook een .apk zonder `punten.mjs`).
 - **Eenmalige instellingen (allemaal klaar):**
   - Android-app (`nl.tweededivisiepoule.app`) met SHA-1 toegevoegd in Firebase; `firestore.rules` gepubliceerd.
   - Firebase App Distribution aangezet met testgroep `vrienden` (er is nog **geen** versie/mail verstuurd).
@@ -46,7 +48,7 @@
 ## Wat er nog gebouwd moet worden
 
 ### Fase 2 — Verdieping, grafieken & gezelligheid
-- Gebouwd (zie hierboven). Over: clublogo's.
+- Gebouwd (zie hierboven), clublogo's ook.
 
 ### Fase 3 — Typisch Android: pushmeldingen, widgets & live-melding
-- Gebouwd (zie hierboven). Over: weblinks direct in de app.
+- Gebouwd (zie hierboven), weblinks ook (wacht op `assetlinks.json` in `poule-app`).

@@ -47,6 +47,7 @@ import nl.tweededivisiepoule.app.melding.LinkVerzoek
 import nl.tweededivisiepoule.app.melding.Meldingen
 import nl.tweededivisiepoule.app.melding.Registratie
 import nl.tweededivisiepoule.app.ui.AppShell
+import nl.tweededivisiepoule.app.ui.ClubLogos
 import nl.tweededivisiepoule.app.ui.HoofdTab
 import nl.tweededivisiepoule.app.ui.KoppelScherm
 import nl.tweededivisiepoule.app.ui.LoginScherm
@@ -80,6 +81,7 @@ class MainActivity : ComponentActivity() {
 
         val prefs = getSharedPreferences("poule_voorkeuren", Context.MODE_PRIVATE)
         val instellingen = PouleInstellingen.laad(applicationContext)
+        ClubLogos.stel(applicationContext, instellingen.webadres)
         val kern = PouleKern.laadUitAssets(applicationContext)
 
         setContent {

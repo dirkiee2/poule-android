@@ -203,7 +203,7 @@ private fun VerslagKop(r: Int, m: Wedstrijd, v: Verslag?) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        ClubInitiaalRondje(club, grootte = 40.dp)
+                        ClubEmbleem(club, grootte = 40.dp)
                         Text(
                             club,
                             style = MaterialTheme.typography.titleSmall,
