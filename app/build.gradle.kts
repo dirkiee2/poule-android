@@ -13,9 +13,28 @@ if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
 }
 
-val kopieerPuntenKern = tasks.register<Sync>("kopieerPuntenKern") {
-    from(rootProject.file("kern/punten.mjs"))
-    into(layout.buildDirectory.dir("generated/pouleKern"))
+/**
+ * Zet `kern/punten.mjs` in de assets van de app. Via de Variant-API, want
+ * `assets.srcDir(taak)` nam het bestand niet mee in de .apk (de app liep vast bij het openen).
+ */
+abstract class KopieerPuntenKern : DefaultTask() {
+    @get:InputFile
+    abstract val bron: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val uit: DirectoryProperty
+
+    @TaskAction
+    fun kopieer() {
+        val map = uit.get().asFile
+        map.deleteRecursively()
+        map.mkdirs()
+        bron.get().asFile.copyTo(map.resolve("punten.mjs"), overwrite = true)
+    }
+}
+
+val kopieerPuntenKern = tasks.register<KopieerPuntenKern>("kopieerPuntenKern") {
+    bron.set(rootProject.layout.projectDirectory.file("kern/punten.mjs"))
 }
 
 android {
@@ -64,12 +83,6 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-
-    sourceSets {
-        getByName("main") {
-            assets.srcDir(kopieerPuntenKern)
-        }
     }
 
     testOptions {
@@ -139,4 +152,10 @@ dependencies {
     testImplementation(libs.roborazzi.junit.rule)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(kopieerPuntenKern, KopieerPuntenKern::uit)
+    }
 }
