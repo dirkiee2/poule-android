@@ -92,8 +92,13 @@ class MainActivity : ComponentActivity() {
             var accent by rememberSaveable {
                 mutableStateOf(PouleAccent.voorId(prefs.getString("accent", "telefoon")))
             }
-            var startTab by rememberSaveable {
-                mutableStateOf(HoofdTab.voorId(prefs.getString("startTab", "thuis")))
+            var startKeuze by rememberSaveable {
+                mutableStateOf(geldigeStart(prefs.getString("startTab", "thuis")))
+            }
+            // tabblad waarop de app opent (bij "last": waar je de vorige keer was)
+            val eersteTab = rememberSaveable {
+                val k = geldigeStart(prefs.getString("startTab", "thuis"))
+                HoofdTab.voorId(if (k == "last") prefs.getString("laatsteTab", "thuis") else k).id
             }
 
             val sessie = remember {
@@ -204,14 +209,14 @@ class MainActivity : ComponentActivity() {
                             if (!fase.proef && pouleState.geladen) {
                                 val pt = PouleThemaStand.voorId(pouleState.mijnProfiel.theme)
                                 val pa = PouleAccent.voorId(pouleState.mijnProfiel.accent)
-                                val ps = HoofdTab.voorId(pouleState.mijnProfiel.startTab)
+                                val ps = geldigeStart(pouleState.mijnProfiel.startTab)
                                 themaStand = pt
                                 accent = pa
-                                startTab = ps
+                                startKeuze = ps
                                 prefs.edit()
                                     .putString("thema", pt.id)
                                     .putString("accent", pa.id)
-                                    .putString("startTab", ps.id)
+                                    .putString("startTab", ps)
                                     .apply()
                             }
                         }
@@ -229,11 +234,14 @@ class MainActivity : ComponentActivity() {
                                 accent = nieuw
                                 prefs.edit().putString("accent", nieuw.id).apply()
                             },
-                            startTab = startTab,
-                            onStartTab = { nieuw ->
-                                startTab = nieuw
-                                prefs.edit().putString("startTab", nieuw.id).apply()
+                            startKeuze = startKeuze,
+                            onStartKeuze = { nieuw ->
+                                startKeuze = nieuw
+                                prefs.edit().putString("startTab", nieuw).apply()
                             },
+                            initieelTab = HoofdTab.voorId(eersteTab),
+                            sessie = sessie,
+                            onTabGewisseld = { t -> prefs.edit().putString("laatsteTab", t.id).apply() },
                             claudeMagNaam = sessie.claudeMagNaam,
                             onClaudeMagNaam = { aan ->
                                 scope.launch { sessie.zetClaudeMagNaam(aan) }
@@ -248,3 +256,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+/** Een geldige keuze voor "Openen op" (thuis, last, ronde, stand of competitie). */
+private fun geldigeStart(id: String?): String =
+    if (id == "last" || HoofdTab.entries.any { it.id == id }) id!! else "thuis"

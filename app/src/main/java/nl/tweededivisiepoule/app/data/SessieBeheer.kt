@@ -13,15 +13,21 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import nl.tweededivisiepoule.app.kern.PouleInstellingen
 import nl.tweededivisiepoule.app.melding.Registratie
 
@@ -187,20 +193,7 @@ class SessieBeheer(
             return
         }
         voertUit {
-            val credentialManager = CredentialManager.create(activity)
-            val googleOption = GetGoogleIdOption.Builder()
-                .setFilterByAuthorizedAccounts(false)
-                .setServerClientId(clientId)
-                .build()
-            val request = GetCredentialRequest.Builder()
-                .addCredentialOption(googleOption)
-                .build()
-            val result = credentialManager.getCredential(activity, request)
-            val cred = result.credential
-            if (cred !is CustomCredential || cred.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                throw IllegalStateException("Google gaf geen geldig inlogbewijs terug.")
-            }
-            val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+            val token = googleToken(activity, alleenBekend = false)
             FirebaseAuth.getInstance().signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
         }
     }
@@ -273,6 +266,137 @@ class SessieBeheer(
         }
     }
 
+    // ---------- Account verwijderen (zoals `verwijderAccount` in de iPhone-app) ----------
+
+    enum class Herinlog { GOOGLE, WACHTWOORD, GEEN }
+
+    /** Hoe moet dit account opnieuw bewijzen wie het is? */
+    val herinlog: Herinlog
+        get() {
+            if ((fase as? SessieFase.Ingelogd)?.proef == true || !heeftFirebase) return Herinlog.GEEN
+            val user = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull() ?: return Herinlog.GEEN
+            val providers = user.providerData.map { it.providerId }
+            return when {
+                "google.com" in providers -> Herinlog.GOOGLE
+                "password" in providers -> Herinlog.WACHTWOORD
+                else -> Herinlog.GEEN
+            }
+        }
+
+    var verwijderBezig by mutableStateOf(false)
+    var verwijderFout by mutableStateOf<String?>(null)
+
+    /**
+     * Wist het account. Volgorde zoals in de iPhone-app: opnieuw inloggen, `users/<uid>` van de server lezen
+     * (mislukt dat: stoppen), `POST <hulpUrl>/verwijder` (alleen met koppeling), pas daarna dit toestel afmelden,
+     * het account wissen en uitloggen. Geeft `true` als het account weg is.
+     */
+    suspend fun verwijderAccount(activity: Activity?, hulpUrl: String?, ookVoorspellingen: Boolean, wachtwoord: String): Boolean {
+        verwijderFout = null
+        if ((fase as? SessieFase.Ingelogd)?.proef == true) {
+            stopProef()
+            melding = "Je account is verwijderd."
+            return true
+        }
+        val user = if (heeftFirebase) runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull() else null
+        if (user == null) {
+            verwijderFout = VERWIJDER_MISLUKT
+            return false
+        }
+        verwijderBezig = true
+        try {
+            // 1. opnieuw inloggen (annuleren = niets gewist, geen fouttekst)
+            try {
+                when (herinlog) {
+                    Herinlog.GOOGLE -> {
+                        val act = activity ?: throw IllegalStateException("Opnieuw inloggen met Google lukte niet.")
+                        val token = googleToken(act, alleenBekend = true)
+                        user.reauthenticate(GoogleAuthProvider.getCredential(token, null)).await()
+                    }
+                    Herinlog.WACHTWOORD -> {
+                        val mail = user.email
+                        if (mail.isNullOrBlank() || wachtwoord.isEmpty()) throw IllegalStateException("Vul je wachtwoord in.")
+                        user.reauthenticate(EmailAuthProvider.getCredential(mail, wachtwoord)).await()
+                    }
+                    Herinlog.GEEN -> Unit
+                }
+            } catch (_: GetCredentialCancellationException) {
+                return false
+            }
+            // 2. verse gegevens van de server: hoort dit account bij een deelnemer?
+            val speler = try {
+                FirebaseFirestore.getInstance().collection("users").document(user.uid)
+                    .get(Source.SERVER).await().getString("player").orEmpty()
+            } catch (_: Exception) {
+                verwijderFout = VERWIJDER_MISLUKT
+                return false
+            }
+            // 3. de server wist profiel, foto, reacties (en zo gekozen de voorspellingen)
+            if (speler.isNotBlank()) {
+                var basis = hulpUrl.orEmpty()
+                if (basis.isBlank()) basis = leesHulpUrl()
+                if (basis.isBlank() || !verwijderOpServer(basis, ookVoorspellingen, user.getIdToken(false).await().token.orEmpty())) {
+                    if (verwijderFout == null) verwijderFout = VERWIJDER_MISLUKT
+                    return false
+                }
+            }
+            // 4. dit toestel afmelden, 5. account wissen, 6. uitloggen
+            Registratie.afmelden(context)
+            user.delete().await()
+            prefs.edit().remove("poule.ai.${user.uid}").apply()
+            runCatching { FirebaseAuth.getInstance().signOut() }
+            serverAi = null
+            email = ""
+            fase = SessieFase.Uitgelogd
+            melding = "Je account is verwijderd."
+            return true
+        } catch (e: Exception) {
+            verwijderFout = leesbareFout(e)
+            return false
+        } finally {
+            verwijderBezig = false
+        }
+    }
+
+    private suspend fun leesHulpUrl(): String = runCatching {
+        FirebaseFirestore.getInstance().collection("season").document("app").get().await().getString("hulpUrl").orEmpty()
+    }.getOrDefault("")
+
+    /** `POST <hulpUrl>/verwijder`; toont de `fout` van de server als die er is. */
+    private suspend fun verwijderOpServer(basis: String, ookVoorspellingen: Boolean, token: String): Boolean =
+        withContext(Dispatchers.IO) {
+            if (token.isBlank()) return@withContext false
+            runCatching {
+                val con = URL(basis.trimEnd('/') + "/verwijder").openConnection() as HttpURLConnection
+                con.requestMethod = "POST"
+                con.connectTimeout = 30_000
+                con.readTimeout = 30_000
+                con.doOutput = true
+                con.setRequestProperty("content-type", "application/json")
+                con.setRequestProperty("authorization", "Bearer $token")
+                con.outputStream.use { it.write("""{"ookVoorspellingen":$ookVoorspellingen}""".toByteArray()) }
+                val code = con.responseCode
+                if (code == 200) return@runCatching true
+                val antwoord = runCatching { con.errorStream?.bufferedReader()?.readText().orEmpty() }.getOrDefault("")
+                verwijderFout = Regex(""""fout"\s*:\s*"([^"]*)"""").find(antwoord)?.groupValues?.get(1) ?: VERWIJDER_MISLUKT
+                false
+            }.getOrDefault(false)
+        }
+
+    private suspend fun googleToken(activity: Activity, alleenBekend: Boolean): String {
+        val credentialManager = CredentialManager.create(activity)
+        val googleOption = GetGoogleIdOption.Builder()
+            .setFilterByAuthorizedAccounts(alleenBekend)
+            .setServerClientId(instellingen.googleClientId(activity))
+            .build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(googleOption).build()
+        val cred = credentialManager.getCredential(activity, request).credential
+        if (cred !is CustomCredential || cred.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+            throw IllegalStateException("Google gaf geen geldig inlogbewijs terug.")
+        }
+        return GoogleIdTokenCredential.createFrom(cred.data).idToken
+    }
+
     private suspend fun voertUit(blok: suspend () -> Unit) {
         bezig = true
         fout = null
@@ -290,6 +414,7 @@ class SessieBeheer(
 
     companion object {
         private const val PREF_PROEF_AI = "poule.proef.ai"
+        private const val VERWIJDER_MISLUKT = "Verwijderen lukte nu niet. Probeer het zo nog eens."
 
         fun leesbareFout(e: Exception): String {
             if (e is FirebaseAuthException) {

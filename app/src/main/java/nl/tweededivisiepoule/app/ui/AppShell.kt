@@ -67,6 +67,7 @@ import nl.tweededivisiepoule.app.data.liveBalkInfo
 import nl.tweededivisiepoule.app.fout.Foutmelder
 import nl.tweededivisiepoule.app.kern.PouleInstellingen
 import nl.tweededivisiepoule.app.melding.LinkVerzoek
+import nl.tweededivisiepoule.app.data.SessieBeheer
 import nl.tweededivisiepoule.app.model.Tijd
 import nl.tweededivisiepoule.app.ui.theme.PouleAccent
 import nl.tweededivisiepoule.app.ui.theme.PouleThemaStand
@@ -96,15 +97,17 @@ fun AppShell(
     onThemaStand: (PouleThemaStand) -> Unit,
     accent: PouleAccent,
     onAccent: (PouleAccent) -> Unit,
-    startTab: HoofdTab,
-    onStartTab: (HoofdTab) -> Unit,
+    startKeuze: String,
+    onStartKeuze: (String) -> Unit,
     claudeMagNaam: Boolean,
     onClaudeMagNaam: (Boolean) -> Unit,
     onUitloggen: () -> Unit,
-    initieelTab: HoofdTab = startTab,
+    initieelTab: HoofdTab = HoofdTab.voorId(startKeuze),
     initieelInstellingenOpen: Boolean = false,
     verzoek: LinkVerzoek? = null,
     onVerzoekKlaar: () -> Unit = {},
+    sessie: SessieBeheer? = null,
+    onTabGewisseld: (HoofdTab) -> Unit = {},
 ) {
     var actiefTab by rememberSaveable { mutableStateOf(initieelTab) }
     var gekozenRonde by rememberSaveable(state.geladen) { mutableIntStateOf(state.startRonde()) }
@@ -112,6 +115,8 @@ fun AppShell(
     var zoekTekst by rememberSaveable { mutableStateOf("") }
     val nav = remember { Navigatie() }
     nav.naarTab = { actiefTab = it }
+    // voor "Openen op: Laatst gebruikte tabblad"
+    LaunchedEffect(actiefTab) { onTabGewisseld(actiefTab) }
     nav.naarRonde = { r ->
         gekozenRonde = r
         actiefTab = HoofdTab.RONDE
@@ -150,8 +155,9 @@ fun AppShell(
             onThemaStand = onThemaStand,
             accent = accent,
             onAccent = onAccent,
-            startTab = startTab,
-            onStartTab = onStartTab,
+            startKeuze = startKeuze,
+            onStartKeuze = onStartKeuze,
+            sessie = sessie,
             claudeMagNaam = claudeMagNaam,
             onClaudeMagNaam = onClaudeMagNaam,
             onUitloggen = {

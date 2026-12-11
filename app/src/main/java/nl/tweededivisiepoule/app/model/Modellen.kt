@@ -182,7 +182,8 @@ data class MeldingVoorkeuren(
     val herinnering: Boolean = true,
     val doelpuntenWvdd: Boolean = true,
     val doelpunten: Boolean = false,
-    val rondeKlaar: Boolean = true,
+    /** "Ronde klaar"; in de database heet dit `uitslag` (zoals `NOTIF_TYPES` in de webapp). */
+    val uitslag: Boolean = true,
     val terugblik: Boolean = true,
     val voorbeschouwing: Boolean = true,
     val prijzen: Boolean = true,
@@ -191,21 +192,25 @@ data class MeldingVoorkeuren(
         "herinnering" to herinnering,
         "doelpuntenWvdd" to doelpuntenWvdd,
         "doelpunten" to doelpunten,
-        "rondeKlaar" to rondeKlaar,
+        "uitslag" to uitslag,
         "terugblik" to terugblik,
         "voorbeschouwing" to voorbeschouwing,
         "prijzen" to prijzen,
     )
 
     companion object {
+        /** Zelfde standaarden als `notifPrefs` in de webapp: alles aan behalve live doelpunten van alle wedstrijden. */
         fun uitMap(map: Map<*, *>?): MeldingVoorkeuren {
             if (map == null) return MeldingVoorkeuren()
             fun aan(k: String, standaard: Boolean): Boolean = (map[k] as? Boolean) ?: standaard
+            // oude profielen hadden drie losse herinneringen (avond, aftrap, vrijdag)
+            val herinnering = (map["herinnering"] as? Boolean)
+                ?: !listOf("avond", "aftrap", "vrijdag").all { map[it] == false }
             return MeldingVoorkeuren(
-                herinnering = aan("herinnering", true),
+                herinnering = herinnering,
                 doelpuntenWvdd = aan("doelpuntenWvdd", true),
-                doelpunten = aan("doelpunten", false),
-                rondeKlaar = aan("rondeKlaar", true),
+                doelpunten = map["doelpunten"] == true,
+                uitslag = aan("uitslag", true),
                 terugblik = aan("terugblik", true),
                 voorbeschouwing = aan("voorbeschouwing", true),
                 prijzen = aan("prijzen", true),

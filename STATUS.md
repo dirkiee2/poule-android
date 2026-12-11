@@ -1,6 +1,6 @@
 # Status Android-app (`dirkiee2/poule-android`)
 
-*Bijgewerkt: 11 december 2026 — branch `fase-3/android-eigen`.*
+*Bijgewerkt: 11 december 2026 — branch `gelijk/thuis-instellingen`.*
 
 ## Waar we nu staan
 
@@ -31,6 +31,11 @@
   - Echte clublogo's (`ui/ClubLogos.kt`, `ClubEmbleem`): van de website (`<webadres>/logos/<slug>.png`, zelfde `slug` als de webapp), 30 dagen op het toestel bewaard; zonder logo of verbinding de beginletters. De logo's staan dus niet in deze openbare repository.
   - Weblinks direct in de app (App Links): `https://<webadres>/?tab=…` (alleen `/` en `/index.html`) opent de app op het juiste scherm. De host komt bij het bouwen uit `poule_instellingen.json` (`pouleHost` in `build.gradle.kts`). **Werkt pas als** de SHA-256-vingerafdruk van de ondertekensleutel in de Firebase-console staat (Projectinstellingen → Android-app → Vingerafdruk toevoegen). Firebase Hosting maakt `/.well-known/assetlinks.json` daar zelf van; een eigen bestand in `poule-app` wordt genegeerd. De vingerafdruk staat na elke verspreiding in de samenvatting van de taak *Naar Firebase App Distribution*.
   - Tests: `LogoEnLinkTest`, `AppBestandenTest` (puntentelling zit echt in de app; de verspreidtaak weigert ook een .apk zonder `punten.mjs`).
+- **Gelijk met de iPhone-app (alleen schermen voor deelnemers; Beheer blijft in de iPhone-app en de webapp):** per scherm een eigen pull request.
+  - **Thuis** (`ThuisKaarten.kt`): dezelfde kaarten en teksten als de iPhone-app: *Nu bezig* (stand, minuut/rust, jouw voorlopige punten), *Volgende ronde* (aftellen, voortgangsrondje, Invullen/Bekijk je voorspellingen, Wedstrijd van de Dag, wie al klaar is), *Klassement* (plek, afstand, top 3, Hele klassement), inhaalwedstrijden; volgorde tijdens een lopende ronde zoals op de iPhone.
+  - **Instellingen**: Account bovenaan (Deelnemer, E-mailadres, *Wil je uitloggen?*, **Account verwijderen** via `poule-hulp` `POST /verwijder`, met opnieuw inloggen en *Ook mijn voorspellingen wissen*), *Openen op* met *Laatst gebruikte tabblad*, bijnaam hooguit 20 tekens, de 7 meldingssoorten met uitleg, *Verborgen deelnemers* met *Toon weer*, *Over de app* met versie.
+  - Opgelost: de schakelaar *Ronde klaar* bewaarde onder `rondeKlaar`, maar de meldingentaak leest `uitslag`; nu `uitslag` (zoals webapp en iPhone).
+  - Nog te doen: Ronde, Stand, Competitie, de vensters, Inloggen/Koppelen, widgets.
 - **Eenmalige instellingen (allemaal klaar):**
   - Android-app (`nl.tweededivisiepoule.app`) met SHA-1 toegevoegd in Firebase; `firestore.rules` gepubliceerd.
   - Firebase App Distribution aangezet met testgroep `vrienden` (er is nog **geen** versie/mail verstuurd).
