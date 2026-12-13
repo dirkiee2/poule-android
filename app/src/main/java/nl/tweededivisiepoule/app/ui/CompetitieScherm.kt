@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -107,6 +108,14 @@ fun CompetitieScherm(
                     )
                 }
             }
+        }
+        if (!state.geladen) {
+            item(key = "laden") {
+                Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            return@LazyColumn
         }
         when (deel) {
             CompDeel.CLUBS -> item(key = "clubs") { ClubStand(state) }

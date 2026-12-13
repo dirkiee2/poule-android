@@ -53,6 +53,7 @@ enum class PouleThemaStand(val id: String, val naam: String) {
  */
 @Immutable
 data class PouleSemantischeKleuren(
+    val goud: Color,
     val exactGoudContainer: Color,
     val exactOpGoudContainer: Color,
     val goedGroenContainer: Color,
@@ -66,6 +67,7 @@ data class PouleSemantischeKleuren(
 
 // check-material: ignore-start=hardcoded-color
 val LichtSemantisch = PouleSemantischeKleuren(
+    goud = Color(0xFFE5B53A),
     exactGoudContainer = Color(0xFFFFE08A),
     exactOpGoudContainer = Color(0xFF3E2C00),
     goedGroenContainer = Color(0xFFC8F3D8),
@@ -78,6 +80,7 @@ val LichtSemantisch = PouleSemantischeKleuren(
 )
 
 val DonkerSemantisch = PouleSemantischeKleuren(
+    goud = Color(0xFFFFD54F),
     exactGoudContainer = Color(0xFF5A4300),
     exactOpGoudContainer = Color(0xFFFFDF8E),
     goedGroenContainer = Color(0xFF0A522B),

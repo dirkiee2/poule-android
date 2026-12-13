@@ -69,40 +69,44 @@ fun PouleState.deelnemerStats(p: String): DeelnemerStats {
     var aantal = 0
     var exact = 0
     var voltreffer: Voltreffer? = null
-    for (r in rondeNummers) {
-        val alle = wedstrijden(r)
-        val ms = alle.filter { Tijd.opSlot(it, tikMs) }
-        if (ms.isEmpty()) continue
-        val v = voorspelling(r, p)
-        var pts = 0
-        var iets = false
-        for (m in ms) {
-            parseScore(v?.scores?.get(m.id))?.let { (h, a) ->
-                aantal++
-                freq["$h-$a"] = (freq["$h-$a"] ?: 0) + 1
-                when {
-                    h > a -> thuis++
-                    h < a -> uit++
-                    else -> gelijk++
+    metKern {
+        for (r in rondeNummers) {
+            val alle = wedstrijden(r)
+            val ms = alle.filter { Tijd.opSlot(it, tikMs) }
+            if (ms.isEmpty()) continue
+            val v = voorspelling(r, p)
+            val vJs = v?.alsJsonObject()?.toString()
+            var pts = 0
+            var iets = false
+            for (m in ms) {
+                parseScore(v?.scores?.get(m.id))?.let { (h, a) ->
+                    aantal++
+                    freq["$h-$a"] = (freq["$h-$a"] ?: 0) + 1
+                    when {
+                        h > a -> thuis++
+                        h < a -> uit++
+                        else -> gelijk++
+                    }
+                }
+                if (parseScore(m.result) == null) continue
+                val c = uitlegJson(m.alsJsonObject().toString(), vJs) ?: continue
+                iets = true
+                pts += c.pts
+                val k = Soort.van(c)
+                soorten[k] = (soorten[k] ?: 0) + 1
+                if (k == Soort.EXACT) {
+                    val res = parseScore(m.result) ?: continue
+                    exact++
+                    val g = res.first + res.second
+                    val b = voltreffer
+                    val beter = b == null || g > b.goals || (g == b.goals && Tijd.aftrap(m) > Tijd.aftrap(b.m))
+                    if (beter) voltreffer = Voltreffer(r, m, g, c)
                 }
             }
-            val c = punten(r, m, p, liveMee = false) ?: continue
-            iets = true
-            pts += c.pts
-            val k = Soort.van(c)
-            soorten[k] = (soorten[k] ?: 0) + 1
-            if (k == Soort.EXACT) {
-                val res = parseScore(m.result) ?: continue
-                exact++
-                val g = res.first + res.second
-                val b = voltreffer
-                val beter = b == null || g > b.goals || (g == b.goals && Tijd.aftrap(m) > Tijd.aftrap(b.m))
-                if (beter) voltreffer = Voltreffer(r, m, g, c)
-            }
+            val compleet = alle.isNotEmpty() && alle.all { parseScore(it.result) != null }
+            val klaar = compleet && alle.all { Tijd.opSlot(it, tikMs) }
+            rondes += DeelnemerRonde(r, pts, iets, klaar, rondeWinnaars(r).contains(p))
         }
-        val compleet = alle.isNotEmpty() && alle.all { parseScore(it.result) != null }
-        val klaar = compleet && alle.all { Tijd.opSlot(it, tikMs) }
-        rondes += DeelnemerRonde(r, pts, iets, klaar, rondeWinnaars(r).contains(p))
     }
     val top = freq.entries.sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key }).firstOrNull()
     val klaar = rondes.filter { it.klaar }

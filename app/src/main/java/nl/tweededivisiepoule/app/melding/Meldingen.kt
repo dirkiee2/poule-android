@@ -29,6 +29,7 @@ object Meldingen {
     const val KANAAL_SCOREBORD = "scorebord"
 
     const val EXTRA_URL = "poule.url"
+    const val EXTRA_NOTIF_ID = "poule.notifId"
     const val CATEGORIE_INVULLEN = "invullen"
 
     private const val ACTIE_LATER = "nl.tweededivisiepoule.app.LATER"
@@ -66,10 +67,11 @@ object Meldingen {
     }
 
     /** Opent de app op de plek van de link. */
-    fun openIntent(context: Context, link: String, code: Int): PendingIntent {
+    fun openIntent(context: Context, link: String, code: Int, notifId: Int = 0): PendingIntent {
         val i = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(EXTRA_URL, link)
+        if (notifId != 0) i.putExtra(EXTRA_NOTIF_ID, notifId)
         return PendingIntent.getActivity(context, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -97,7 +99,8 @@ object Meldingen {
             .setCategory(if (kanaal == KANAAL_HERINNERING) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_SOCIAL)
         if (groep.isNotEmpty()) b.setGroup(groep)
         if (data["category"] == CATEGORIE_INVULLEN) {
-            b.addAction(0, "Invullen", openIntent(context, "./?tab=ronde", id + 1))
+            val invulLink = if (link.contains("tab=")) link else "./?tab=ronde"
+            b.addAction(0, "Invullen", openIntent(context, invulLink, id + 1, notifId = id))
             b.addAction(0, "Herinner me over 1 uur", laterIntent(context, data, id))
         }
         val nm = NotificationManagerCompat.from(context)
@@ -108,6 +111,8 @@ object Meldingen {
                 .setSmallIcon(R.drawable.ic_melding)
                 .setGroup(groep)
                 .setGroupSummary(true)
+                .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                .setSilent(true)
                 .setAutoCancel(true)
                 .setContentIntent(openIntent(context, link, groep.hashCode()))
                 .build()
@@ -126,8 +131,18 @@ object Meldingen {
         val data = intent.extras?.keySet().orEmpty().filter { it.startsWith("d.") }
             .associate { it.removePrefix("d.") to intent.getStringExtra(it).orEmpty() }
         val tag = data["tag"].orEmpty()
+        val groep = data["thread"].orEmpty().ifEmpty { tag }
         val id = if (tag.isNotEmpty()) tag.hashCode() else (data["title"].orEmpty() + data["body"].orEmpty()).hashCode()
-        NotificationManagerCompat.from(context).cancel(id)
+        val nmCompat = NotificationManagerCompat.from(context)
+        nmCompat.cancel(id)
+        if (groep.isNotEmpty()) {
+            val groepId = ("groep-$groep").hashCode()
+            val nm = context.getSystemService(NotificationManager::class.java)
+            val overige = nm?.activeNotifications.orEmpty().any {
+                it.notification.group == groep && it.id != groepId && it.id != id
+            }
+            if (!overige) nmCompat.cancel(groepId)
+        }
         val toon = Intent(context, LaterOntvanger::class.java).setAction(ACTIE_TOON)
         data.forEach { (k, v) -> toon.putExtra("d.$k", v) }
         val pi = PendingIntent.getBroadcast(context, id, toon, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

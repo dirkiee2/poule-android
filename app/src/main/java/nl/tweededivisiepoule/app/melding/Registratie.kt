@@ -7,10 +7,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.messaging.FirebaseMessaging
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import nl.tweededivisiepoule.app.widget.WidgetOpslag
@@ -25,17 +22,18 @@ object Registratie {
     private const val TOKEN = "token"
     private const val SPELER = "speler"
     private const val SCOREBORD = "scorebord"
-    private val bg = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private fun firebaseKlaar(context: Context) = runCatching { FirebaseApp.getApps(context).isNotEmpty() }.getOrDefault(false)
 
     /** Na het inloggen, bij het openen van de app en na het geven van toestemming. */
-    suspend fun bijwerken(context: Context, speler: String) {
+    suspend fun bijwerken(context: Context, speler: String, opgegevenToken: String? = null) {
         if (!firebaseKlaar(context)) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.edit().putString(SPELER, speler).apply()
         val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
-        val token = runCatching { FirebaseMessaging.getInstance().token.await() }.getOrNull() ?: return
+        val token = opgegevenToken?.takeIf { it.isNotEmpty() }
+            ?: runCatching { FirebaseMessaging.getInstance().token.await() }.getOrNull()
+            ?: return
         val db = FirebaseFirestore.getInstance()
         val oud = prefs.getString(TOKEN, null)
         if (!Meldingen.toegestaan(context)) {
@@ -83,10 +81,14 @@ object Registratie {
         prefs.getString(SPELER, null)?.let { bijwerken(context, it) }
     }
 
-    /** Firebase geeft dit toestel een nieuw token (bijv. na het wissen van de app-gegevens). */
-    fun nieuwToken(context: Context, token: String) {
+    /** Firebase geeft dit toestel een nieuw token (achtergronddraad van FirebaseMessagingService). */
+    fun nieuwTokenSynchroon(context: Context, token: String) {
         val speler = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(SPELER, null) ?: return
-        bg.launch { bijwerken(context, speler) }
+        runCatching {
+            runBlocking {
+                withTimeoutOrNull(10_000) { bijwerken(context, speler, opgegevenToken = token) }
+            }
+        }
     }
 
     /** Bij uitloggen, vóór het afmelden bij Firebase (de databaseregels vragen het eigen account). */

@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -86,9 +89,20 @@ fun ReactieInhoud(state: PouleState, r: Int, mid: String, focus: String?) {
         return
     }
     var kiezerVoor by remember { mutableStateOf(focus) }
-    var melding by remember { mutableStateOf<String?>(null) }
+    var melding by remember { mutableStateOf<Pair<String, String>?>(null) }
     val mijn = state.reacties[r]?.get(state.ik)?.c?.get(mid)?.t.orEmpty()
-    var concept by rememberSaveable(mid) { mutableStateOf(mijn) }
+    var concept by rememberSaveable(r, mid) { mutableStateOf(mijn) }
+    var bewerkt by rememberSaveable(r, mid) { mutableStateOf(false) }
+    LaunchedEffect(mijn) { if (!bewerkt) concept = mijn }
+
+    fun stuurOpmerking() {
+        if (concept.trim() == mijn) return
+        scope.launch {
+            runCatching { state.zetOpmerking(r, mid, concept) }
+                .onSuccess { bewerkt = false }
+                .onFailure { melding = "Reactie" to "Plaatsen lukte niet. Probeer het later opnieuw." }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -128,20 +142,38 @@ fun ReactieInhoud(state: PouleState, r: Int, mid: String, focus: String?) {
                     if (rx.isNotEmpty()) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             rx.forEach { (e, van) ->
-                                MiniChip { Text("$e ${van.size}") }
+                                val mijnKeuze = state.mijnEmoji(r, mid, p) == e
+                                val klikMod = if (p != state.ik) {
+                                    Modifier.clickable(role = Role.Button) {
+                                        scope.launch {
+                                            runCatching { state.zetEmoji(r, mid, p, e) }
+                                                .onFailure { melding = "Reactie" to "Reageren lukte niet. Probeer het later opnieuw." }
+                                        }
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                                MiniChip(
+                                    modifier = klikMod,
+                                    achtergrond = if (mijnKeuze) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    voorgrond = if (mijnKeuze) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                ) { Text("$e ${van.size}") }
                             }
                         }
                         Uitleg(rx.joinToString(" · ") { (e, van) -> "$e ${van.joinToString(", ") { state.naam(it) }}" })
                     }
                     AnimatedVisibility(visible = kiezerVoor == p && p != state.ik) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             REACTIE_EMOJI.forEach { e ->
                                 FilterChip(
                                     selected = state.mijnEmoji(r, mid, p) == e,
                                     onClick = {
                                         scope.launch {
                                             runCatching { state.zetEmoji(r, mid, p, e) }
-                                                .onFailure { melding = "Reageren lukte niet. Probeer het later opnieuw." }
+                                                .onFailure { melding = "Reactie" to "Reageren lukte niet. Probeer het later opnieuw." }
                                             kiezerVoor = null
                                         }
                                     },
@@ -176,14 +208,14 @@ fun ReactieInhoud(state: PouleState, r: Int, mid: String, focus: String?) {
                                     text = { Text("Opmerking melden") },
                                     onClick = {
                                         menu = false
-                                        scope.launch { melding = state.meld("opmerking", p, r, mid, t) }
+                                        scope.launch { melding = "Melden en verbergen" to state.meld("opmerking", p, r, mid, t) }
                                     },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Verberg ${state.naam(p)}") },
                                     onClick = {
                                         menu = false
-                                        scope.launch { state.verberg(p, true)?.let { melding = it } }
+                                        scope.launch { state.verberg(p, true)?.let { melding = "Melden en verbergen" to it } }
                                     },
                                 )
                             }
@@ -195,20 +227,19 @@ fun ReactieInhoud(state: PouleState, r: Int, mid: String, focus: String?) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = concept,
-                    onValueChange = { concept = it.take(MAX_OPMERKING) },
+                    onValueChange = {
+                        bewerkt = true
+                        concept = it.take(MAX_OPMERKING)
+                    },
                     modifier = Modifier.weight(1f),
                     placeholder = { Text(if (mijn.isEmpty()) "Jouw opmerking" else "Pas je opmerking aan") },
                     supportingText = { Text("${concept.length}/$MAX_OPMERKING") },
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Send),
+                    keyboardActions = KeyboardActions(onSend = { stuurOpmerking() }),
                     maxLines = 3,
                 )
                 IconButton(
-                    onClick = {
-                        scope.launch {
-                            runCatching { state.zetOpmerking(r, mid, concept) }
-                                .onFailure { melding = "Plaatsen lukte niet. Probeer het later opnieuw." }
-                        }
-                    },
+                    onClick = { stuurOpmerking() },
                     enabled = concept.trim() != mijn,
                 ) {
                     Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = if (concept.isBlank()) "Opmerking weghalen" else "Plaatsen")
@@ -216,11 +247,11 @@ fun ReactieInhoud(state: PouleState, r: Int, mid: String, focus: String?) {
             }
         }
     }
-    melding?.let { t ->
+    melding?.let { (titel, t) ->
         AlertDialog(
             onDismissRequest = { melding = null },
             confirmButton = { TextButton(onClick = { melding = null }) { Text("Oké") } },
-            title = { Text("Melden en verbergen") },
+            title = { Text(titel) },
             text = { Text(t) },
         )
     }
@@ -295,6 +326,7 @@ fun FotoVenster(state: PouleState, p: String, sluit: () -> Unit) {
                     onClick = sluit,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
+                        .statusBarsPadding()
                         .padding(16.dp)
                         .size(48.dp)
                         .clip(MaterialTheme.shapes.extraLarge)

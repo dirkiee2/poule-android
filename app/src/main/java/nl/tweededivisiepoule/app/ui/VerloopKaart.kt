@@ -3,7 +3,7 @@ package nl.tweededivisiepoule.app.ui
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -118,7 +118,7 @@ private fun VerloopInhoud(state: PouleState, r: Int, v: List<VerloopMoment>) {
                 val kleur = spelerKleur(p, state.spelers)
                 FilterChip(
                     selected = p in hl,
-                    onClick = { aan = if (p in hl) hl - p else hl + p },
+                    onClick = { if (p !in hl || hl.size > 1) aan = if (p in hl) hl - p else hl + p },
                     label = { Text(state.wie(p)) },
                     leadingIcon = { Canvas(Modifier.size(10.dp)) { drawCircle(kleur) } },
                 )
@@ -209,7 +209,7 @@ private fun Grafiek(
                     detectTapGestures { o -> kies(((o.x / size.width) * (v.size - 1)).let { Math.round(it) }.coerceIn(0, v.size - 1)) }
                 }
                 .pointerInput(v.size) {
-                    detectDragGestures { c, _ -> kies(((c.position.x / size.width) * (v.size - 1)).let { Math.round(it) }.coerceIn(0, v.size - 1)) }
+                    detectHorizontalDragGestures { c, _ -> kies(((c.position.x / size.width) * (v.size - 1)).let { Math.round(it) }.coerceIn(0, v.size - 1)) }
                 },
         ) {
             val onder = size.height - 14.dp.toPx() // ruimte voor de doelpuntballetjes

@@ -49,18 +49,25 @@ object ClubLogos {
         geheugen.put(slug(club), bmp)
     }
 
+    private val sloten = ConcurrentHashMap<String, Any>()
+
     suspend fun laad(club: String): Bitmap? {
         val s = slug(club)
         if (!aan || s.isEmpty() || s in ontbreekt) return null
         geheugen.get(s)?.let { return it }
         return withContext(Dispatchers.IO) {
-            val bestand = map?.let { File(it, "$s.png") }
-            val vers = bestand != null && bestand.exists() &&
-                System.currentTimeMillis() - bestand.lastModified() < VERS_MS
-            if (!vers && bestand != null) download(s, bestand)
-            val bmp = bestand?.takeIf { it.exists() }?.let { decodeer(it) }
-            if (bmp != null) geheugen.put(s, bmp) else ontbreekt.add(s)
-            bmp
+            val slot = sloten.computeIfAbsent(s) { Any() }
+            synchronized(slot) {
+                if (s in ontbreekt) return@synchronized null
+                geheugen.get(s)?.let { return@synchronized it }
+                val bestand = map?.let { File(it, "$s.png") }
+                val vers = bestand != null && bestand.exists() &&
+                    System.currentTimeMillis() - bestand.lastModified() < VERS_MS
+                if (!vers && bestand != null) download(s, bestand)
+                val bmp = bestand?.takeIf { it.exists() }?.let { decodeer(it) }
+                if (bmp != null) geheugen.put(s, bmp)
+                bmp
+            }
         }
     }
 
@@ -72,11 +79,17 @@ object ClubLogos {
             try {
                 if (con.responseCode == 200) {
                     doel.parentFile?.mkdirs()
-                    val tmp = File(doel.parentFile, "$s.tmp")
-                    con.inputStream.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
-                    if (!tmp.renameTo(doel)) tmp.delete()
+                    val tmp = File(doel.parentFile, "$s.${System.nanoTime()}.tmp")
+                    try {
+                        con.inputStream.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
+                        if (!tmp.renameTo(doel)) tmp.delete()
+                    } catch (e: Throwable) {
+                        tmp.delete()
+                        throw e
+                    }
                 } else if (con.responseCode == 404) {
                     doel.delete()
+                    ontbreekt.add(s)
                 }
             } finally {
                 con.disconnect()

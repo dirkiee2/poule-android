@@ -39,7 +39,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import nl.tweededivisiepoule.app.data.PouleState
 import nl.tweededivisiepoule.app.data.heeftVerslag
+import nl.tweededivisiepoule.app.data.jouwRonde
+import nl.tweededivisiepoule.app.data.nieuws
 import nl.tweededivisiepoule.app.data.prijzenVoorThuis
+import nl.tweededivisiepoule.app.data.seizoenBeschikbaar
 import nl.tweededivisiepoule.app.data.tekst
 import nl.tweededivisiepoule.app.data.terugblikId
 import nl.tweededivisiepoule.app.data.terugblikRonde
@@ -138,23 +141,48 @@ fun ThuisScherm(
         }
 
         // Slimme kaartvolgorde op basis van het moment (zelfde volgorde als `vThuis` en de iPhone-app)
+        val laatsteAfgesloten = state.laatsteAfgeslotenRonde()
+        val bezigeRonde = state.rondesBezig().lastOrNull()
+        val terugblikR = state.terugblikRonde()?.takeIf { state.tekst(terugblikId(it)) != null }
+        val voorbeschouwingR = state.voorbeschouwingRonde()?.takeIf { state.tekst(voorbeschouwingId(it)) != null }
+        val prijzenDoc = state.prijzenVoorThuis()
+        val heeftJouwRonde = laatsteAfgesloten > 0 && state.jouwRonde(laatsteAfgesloten, state.ik) != null
+        val heeftVerloop = bezigeRonde != null
+        val heeftVorige = laatsteAfgesloten > 0
+        val heeftNieuws = state.nieuws().isNotEmpty()
+        val heeftSeizoen = state.seizoenBeschikbaar() != null
         thuisVolgorde(state, isLive, inhaalLijst.isNotEmpty()).forEach { blok ->
+            val tonen = when (blok) {
+                ThuisBlok.LIVE -> isLive
+                ThuisBlok.VOLGENDE -> true
+                ThuisBlok.STAND -> true
+                ThuisBlok.VERLOOP -> heeftVerloop
+                ThuisBlok.INHAAL -> inhaalLijst.isNotEmpty()
+                ThuisBlok.VORIGE -> heeftVorige
+                ThuisBlok.JOUWRONDE -> heeftJouwRonde
+                ThuisBlok.TERUGBLIK -> terugblikR != null
+                ThuisBlok.VOORBESCHOUWING -> voorbeschouwingR != null
+                ThuisBlok.PRIJZEN -> prijzenDoc != null
+                ThuisBlok.NIEUWS -> heeftNieuws
+                ThuisBlok.SEIZOEN -> heeftSeizoen
+            }
+            if (!tonen) return@forEach
             item(key = blok.name) {
                 when (blok) {
                     ThuisBlok.LIVE -> ThuisLiveKaart(state = state, onOpenRonde = onOpenRonde)
                     ThuisBlok.VOLGENDE -> ThuisVolgendeKaart(state = state, onOpenRonde = onOpenRonde)
                     ThuisBlok.STAND -> ThuisStandKaart(state = state, onOpenStand = onOpenStand)
-                    ThuisBlok.VERLOOP -> state.rondesBezig().lastOrNull()?.let { VerloopKaart(state, it) }
+                    ThuisBlok.VERLOOP -> bezigeRonde?.let { VerloopKaart(state, it) }
                     ThuisBlok.INHAAL -> ThuisInhaalKaarten(state = state, onOpenRonde = onOpenRonde)
                     ThuisBlok.VORIGE -> VorigeRondeKaart(state)
-                    ThuisBlok.JOUWRONDE -> state.laatsteAfgeslotenRonde().takeIf { it > 0 }?.let { JouwRondeKaart(state, it) }
-                    ThuisBlok.TERUGBLIK -> state.terugblikRonde()?.let { r ->
+                    ThuisBlok.JOUWRONDE -> JouwRondeKaart(state, laatsteAfgesloten)
+                    ThuisBlok.TERUGBLIK -> terugblikR?.let { r ->
                         state.tekst(terugblikId(r))?.let { t -> TekstKaart("Terugblik", r, t) { nav.toon(Venster.Terugblik(r)) } }
                     }
-                    ThuisBlok.VOORBESCHOUWING -> state.voorbeschouwingRonde()?.let { r ->
+                    ThuisBlok.VOORBESCHOUWING -> voorbeschouwingR?.let { r ->
                         state.tekst(voorbeschouwingId(r))?.let { t -> TekstKaart("Voorbeschouwing", r, t) { nav.toon(Venster.Voorbeschouwing(r)) } }
                     }
-                    ThuisBlok.PRIJZEN -> state.prijzenVoorThuis()?.let { PrijzenKaart(state, it) }
+                    ThuisBlok.PRIJZEN -> prijzenDoc?.let { PrijzenKaart(state, it) }
                     ThuisBlok.NIEUWS -> NieuwsKaart(state)
                     ThuisBlok.SEIZOEN -> SeizoenKaart(state)
                 }

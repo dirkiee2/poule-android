@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -427,7 +428,9 @@ private fun BlokTabel(
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.End,
-                        modifier = Modifier.width(30.dp),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.widthIn(min = 30.dp),
                     )
                 }
             }
@@ -480,7 +483,7 @@ fun VorigeRondeKaart(state: PouleState) {
                     Modifier
                         .size(14.dp)
                         .clip(CircleShape)
-                        .background(sem.exactGoudContainer),
+                        .background(sem.goud),
                 )
                 val namen = s.winnaars.joinToString(" en ") { state.wie(it) }
                 Text(

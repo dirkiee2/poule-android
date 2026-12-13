@@ -110,14 +110,19 @@ fun AppShell(
     onTabGewisseld: (HoofdTab) -> Unit = {},
 ) {
     var actiefTab by rememberSaveable { mutableStateOf(initieelTab) }
-    var gekozenRonde by rememberSaveable(state.geladen) { mutableIntStateOf(state.startRonde()) }
+    var gekozenRonde by rememberSaveable { mutableIntStateOf(state.startRonde()) }
+    var rondeHandmatig by rememberSaveable { mutableStateOf(false) }
     var instellingenOpen by rememberSaveable { mutableStateOf(initieelInstellingenOpen) }
     var zoekTekst by rememberSaveable { mutableStateOf("") }
     val nav = remember { Navigatie() }
     nav.naarTab = { actiefTab = it }
     // voor "Openen op: Laatst gebruikte tabblad"
     LaunchedEffect(actiefTab) { onTabGewisseld(actiefTab) }
+    LaunchedEffect(state.geladen) {
+        if (state.geladen && !rondeHandmatig) gekozenRonde = state.startRonde()
+    }
     nav.naarRonde = { r ->
+        rondeHandmatig = true
         gekozenRonde = r
         actiefTab = HoofdTab.RONDE
     }
@@ -148,6 +153,7 @@ fun AppShell(
     }
 
     if (instellingenOpen) {
+        BackHandler { instellingenOpen = false }
         InstellingenScherm(
             state = state,
             instellingen = instellingen,
@@ -272,6 +278,7 @@ fun AppShell(
                     state = state,
                     binnenRuimte = binnenRuimte,
                     onOpenRonde = { r ->
+                        rondeHandmatig = true
                         gekozenRonde = r
                         actiefTab = HoofdTab.RONDE
                     },
@@ -281,7 +288,10 @@ fun AppShell(
                 HoofdTab.RONDE -> RondeScherm(
                     state = state,
                     ronde = gekozenRonde,
-                    onKiesRonde = { gekozenRonde = it },
+                    onKiesRonde = {
+                        rondeHandmatig = true
+                        gekozenRonde = it
+                    },
                     binnenRuimte = binnenRuimte,
                 )
                 HoofdTab.STAND -> StandScherm(

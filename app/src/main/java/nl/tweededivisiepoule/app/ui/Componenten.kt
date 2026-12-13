@@ -348,32 +348,66 @@ data class VerwerkteProfielFoto(
     val sleutel: String,
 )
 
+/** Controlesleutel voor de grote profielfoto (`fotos/<naam>.k`), gelijk aan `fotoKey` in webapp en iPhone-app. */
+fun fotoSleutel(kleinDataUri: String): String = "${kleinDataUri.length}:${kleinDataUri.takeLast(24)}"
+
 /**
- * Verkleint een gekozen profielfoto vierkant naar 240x240 (<= 18.000 tekens, voor `profiles/<naam>.foto`)
- * en 720x720 (voor `fotos/<naam>`), precies zoals de webapp en iPhone-app.
+ * Verkleint een gekozen profielfoto vierkant naar 240x240 (<= 17.500 tekens, voor `profiles/<naam>.foto`)
+ * en 720x720 (<= 148.000 tekens, voor `fotos/<naam>`), met EXIF-rotatie zodat portretfoto's rechtop staan.
  */
 fun verwerkProfielFoto(context: Context, uri: Uri): VerwerkteProfielFoto? = runCatching {
+    val orientatie = runCatching {
+        context.contentResolver.openInputStream(uri)?.use {
+            android.media.ExifInterface(it).getAttributeInt(
+                android.media.ExifInterface.TAG_ORIENTATION,
+                android.media.ExifInterface.ORIENTATION_NORMAL,
+            )
+        }
+    }.getOrDefault(android.media.ExifInterface.ORIENTATION_NORMAL) ?: android.media.ExifInterface.ORIENTATION_NORMAL
+
     val ruw = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) } ?: return null
-    val zijde = minOf(ruw.width, ruw.height)
-    val x0 = (ruw.width - zijde) / 2
-    val y0 = (ruw.height - zijde) / 2
-    val vierkant = Bitmap.createBitmap(ruw, x0, y0, zijde, zijde)
+    val rechtop = draaiOpExif(ruw, orientatie)
+    val zijde = minOf(rechtop.width, rechtop.height)
+    val x0 = (rechtop.width - zijde) / 2
+    val y0 = (rechtop.height - zijde) / 2
+    val vierkant = Bitmap.createBitmap(rechtop, x0, y0, zijde, zijde)
 
     fun schaalEnCodeer(px: Int, maxTekens: Int): String {
         val geschaald = Bitmap.createScaledBitmap(vierkant, px, px, true)
         var kwaliteit = 82
-        while (kwaliteit >= 35) {
+        while (kwaliteit >= 30) {
             val out = ByteArrayOutputStream()
             geschaald.compress(Bitmap.CompressFormat.JPEG, kwaliteit, out)
             val uriTekst = "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-            if (uriTekst.length <= maxTekens || kwaliteit <= 40) return uriTekst
+            if (uriTekst.length <= maxTekens) return uriTekst
             kwaliteit -= 10
         }
         return ""
     }
 
     val klein = schaalEnCodeer(240, 17_500)
-    val groot = schaalEnCodeer(720, 180_000)
-    val sleutel = klein.takeLast(12)
-    VerwerkteProfielFoto(kleinDataUri = klein, grootDataUri = groot, sleutel = sleutel)
+    if (klein.isEmpty()) return null
+    val groot = schaalEnCodeer(720, 148_000)
+    VerwerkteProfielFoto(kleinDataUri = klein, grootDataUri = groot, sleutel = fotoSleutel(klein))
 }.getOrNull()
+
+private fun draaiOpExif(bmp: Bitmap, orientatie: Int): Bitmap {
+    val m = android.graphics.Matrix()
+    when (orientatie) {
+        android.media.ExifInterface.ORIENTATION_ROTATE_90 -> m.postRotate(90f)
+        android.media.ExifInterface.ORIENTATION_ROTATE_180 -> m.postRotate(180f)
+        android.media.ExifInterface.ORIENTATION_ROTATE_270 -> m.postRotate(270f)
+        android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> m.postScale(-1f, 1f)
+        android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL -> m.postScale(1f, -1f)
+        android.media.ExifInterface.ORIENTATION_TRANSPOSE -> {
+            m.postRotate(90f)
+            m.postScale(-1f, 1f)
+        }
+        android.media.ExifInterface.ORIENTATION_TRANSVERSE -> {
+            m.postRotate(270f)
+            m.postScale(-1f, 1f)
+        }
+        else -> return bmp
+    }
+    return Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+}

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -17,6 +18,7 @@ import com.google.firebase.firestore.firestoreSettings
 import java.text.Collator
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -145,12 +147,23 @@ class PouleState(
     internal val reactieVolg = mutableMapOf<Int, List<ListenerRegistration>>()
 
     /** Verborgen deelnemers (hooguit 20): hun bijnaam, foto en reacties zie je niet (`users/<uid>.verborgen`). */
-    var verborgen by mutableStateOf(prefs?.getStringSet(PREF_VERBORGEN, emptySet())?.toSet() ?: emptySet())
+    var verborgen by mutableStateOf(leesVerborgenLokaal())
         internal set
 
-    internal fun bewaarVerborgenLokaal(v: Set<String>) {
+    internal fun huidigUid(): String? =
+        if (proef) null else runCatching { com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid }.getOrNull()
+
+    private fun leesVerborgenLokaal(): Set<String> {
+        val uid = huidigUid() ?: return emptySet()
+        return prefs?.getStringSet("$PREF_VERBORGEN.$uid", emptySet())?.toSet() ?: emptySet()
+    }
+
+    internal fun bewaarVerborgenLokaal(v: Set<String>, gezet: Boolean? = null) {
         verborgen = v
-        prefs?.edit()?.putStringSet(PREF_VERBORGEN, v)?.apply()
+        val uid = huidigUid() ?: return
+        val ed = prefs?.edit()?.putStringSet("$PREF_VERBORGEN.$uid", v)
+        if (gezet != null) ed?.putBoolean("$PREF_VERBORGEN.gezet.$uid", gezet)
+        ed?.apply()
     }
 
     internal fun db(): FirebaseFirestore = firestoreDb()
@@ -171,11 +184,16 @@ class PouleState(
     private var begonnenLuisteraar: ListenerRegistration? = null
     private var begonnenSleutel: Long = 0L
     private var klokJob: Job? = null
+    private var debounceJob: Job? = null
     private var opslaanJob: Job? = null
+    private var opnieuwOpslaan = false
     private var opslagNr = 0
 
     private var overzichtCacheSleutel: Int = 0
     private var overzichtCacheWaarde: PouleKern.Overzicht? = null
+    private val puntenCache = object : LinkedHashMap<String, PouleKern.Uitkomst?>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PouleKern.Uitkomst?>?): Boolean = size > 512
+    }
 
     init {
         if (proef) {
@@ -201,6 +219,7 @@ class PouleState(
         reacties = snap.reacties
         geladen = true
         overzichtCacheWaarde = null
+        synchronized(puntenCache) { puntenCache.clear() }
     }
 
     fun stop() {
@@ -209,6 +228,7 @@ class PouleState(
         begonnenLuisteraar?.remove()
         begonnenLuisteraar = null
         klokJob?.cancel()
+        debounceJob?.cancel()
         opslaanJob?.cancel()
         seizoenVolg.values.forEach { it.remove() }
         seizoenVolg.clear()
@@ -230,13 +250,21 @@ class PouleState(
         seizoen = seizoen + (id to data)
     }
 
+    /** Werk de klok bij (bijv. zodra de app terugkomt uit de achtergrond). */
+    fun verversTijd() {
+        if (proef) return
+        tikMs = System.currentTimeMillis()
+        herbouwLiveStanden()
+        syncBegonnen()
+    }
+
+    private fun nuTijdMs(): Long = if (proef) tikMs else System.currentTimeMillis()
+
     private fun startKlok() {
         klokJob = scope.launch {
             while (true) {
                 delay(30_000L)
-                tikMs = System.currentTimeMillis()
-                herbouwLiveStanden()
-                syncBegonnen()
+                verversTijd()
             }
         }
     }
@@ -299,7 +327,14 @@ class PouleState(
         val mm = if (liveMee) metLive(m).first else m
         if (parseScore(mm.result) == null) return null
         val pred = voorspelling(r, p)
-        return kern.uitlegJson(mm.alsJsonObject().toString(), pred?.alsJsonObject()?.toString())
+        val mk = if (mm.isWvdD && pred != null) pred.makers(mm) else null
+        val sleutel = "${mm.id}|${mm.type}|${mm.result}|${mm.scorerHome}|${mm.scorerAway}|${pred?.scores?.get(mm.id)}|${mk?.h}|${mk?.a}"
+        synchronized(puntenCache) {
+            if (puntenCache.containsKey(sleutel)) return puntenCache[sleutel]
+        }
+        val uit = kern.uitlegJson(mm.alsJsonObject().toString(), pred?.alsJsonObject()?.toString())
+        synchronized(puntenCache) { puntenCache[sleutel] = uit }
+        return uit
     }
 
     fun overzicht(): PouleKern.Overzicht {
@@ -652,17 +687,26 @@ class PouleState(
         concepten[r]?.makers?.get(m.id) ?: voorspelling(r, ik)?.makers(m) ?: Makers()
 
     fun zetScore(r: Int, m: Wedstrijd, thuis: String? = null, uit: String? = null) {
-        if (Tijd.opSlot(m, tikMs)) return
+        if (Tijd.opSlot(m, nuTijdMs())) return
         val (h0, a0) = vakjes(r, m)
         val h = thuis?.filter { it.isDigit() }?.take(2) ?: h0
         val a = uit?.filter { it.isDigit() }?.take(2) ?: a0
         val cur = concepten[r] ?: Concept()
-        concepten = concepten + (r to cur.copy(scores = cur.scores + (m.id to (h to a))))
+        var nieuweMakers = cur.makers
+        if (m.isWvdD) {
+            val k0 = makerKeuze(r, m)
+            val kh = if (h.toIntOrNull() == 0) "" else k0.h
+            val ka = if (a.toIntOrNull() == 0) "" else k0.a
+            if (kh != k0.h || ka != k0.a) {
+                nieuweMakers = nieuweMakers + (m.id to Makers(h = kh, a = ka))
+            }
+        }
+        concepten = concepten + (r to cur.copy(scores = cur.scores + (m.id to (h to a)), makers = nieuweMakers))
         planOpslaan(direct = false)
     }
 
     fun zetMaker(r: Int, m: Wedstrijd, thuis: String? = null, uit: String? = null) {
-        if (Tijd.opSlot(m, tikMs)) return
+        if (Tijd.opSlot(m, nuTijdMs())) return
         val k0 = makerKeuze(r, m)
         val k = Makers(h = thuis ?: k0.h, a = uit ?: k0.a)
         val cur = concepten[r] ?: Concept()
@@ -671,10 +715,23 @@ class PouleState(
     }
 
     fun planOpslaan(direct: Boolean = false) {
-        opslaanJob?.cancel()
-        opslaanJob = scope.launch {
+        debounceJob?.cancel()
+        debounceJob = scope.launch {
             if (!direct) delay(900L)
-            slaAllesOp()
+            startOpslaan()
+        }
+    }
+
+    private fun startOpslaan() {
+        if (opslaanJob?.isActive == true) {
+            opnieuwOpslaan = true
+            return
+        }
+        opslaanJob = scope.launch {
+            do {
+                opnieuwOpslaan = false
+                slaAllesOp()
+            } while (opnieuwOpslaan)
         }
     }
 
@@ -688,7 +745,7 @@ class PouleState(
     private suspend fun slaRondeOp(r: Int, concept: Concept) {
         val ms = wedstrijden(r)
         val cur = voorspelling(r, ik) ?: Voorspelling()
-        val v = berekenVerschil(cur, ms, concept.scores, concept.makers, nuMs = tikMs)
+        val v = berekenVerschil(cur, ms, concept.scores, concept.makers, nuMs = nuTijdMs())
 
         if (v.nieuweScores.isEmpty() && v.sc.isEmpty()) {
             wisConcept(r, v.afgehandeld)
@@ -723,6 +780,7 @@ class PouleState(
             }
         } catch (e: Exception) {
             offlineTimer.cancel()
+            if (e is CancellationException) throw e
             if (e is FirebaseFirestoreException && e.code == FirebaseFirestoreException.Code.UNAVAILABLE) {
                 opslag = OpslagStatus.Offline
             } else {
@@ -779,7 +837,7 @@ class PouleState(
     fun zetSnelInvullen(aan: Boolean) {
         snelInvullen = aan
         prefs?.edit()?.putBoolean(PREF_SNEL_INVULLEN, aan)?.apply()
-        scope.launch { slaProfielVeldenOp(mapOf("fastFill" to aan)) }
+        scope.launch { runCatching { slaProfielVeldenOp(mapOf("quick" to aan)) } }
     }
 
     suspend fun slaProfielVeldenOp(velden: Map<String, Any>) {
@@ -795,7 +853,7 @@ class PouleState(
             theme = (velden["theme"] as? String) ?: oud.theme,
             accent = (velden["accent"] as? String) ?: oud.accent,
             startTab = (velden["startTab"] as? String) ?: oud.startTab,
-            fastFill = (velden["fastFill"] as? Boolean) ?: oud.fastFill,
+            fastFill = (velden["quick"] as? Boolean) ?: (velden["fastFill"] as? Boolean) ?: oud.fastFill,
             notif = (velden["notif"] as? Map<*, *>)?.let { MeldingVoorkeuren.uitMap(it) } ?: oud.notif,
         )
         profielen = profielen + (ik to nieuw)
@@ -809,10 +867,13 @@ class PouleState(
     suspend fun slaProfielfotoOp(kleinDataUri: String, grootDataUri: String, fotoSleutel: String) {
         slaProfielVeldenOp(mapOf("foto" to kleinDataUri))
         if (proef) return
-        firestoreDb().collection("fotos").document(ik).set(
-            mapOf("f" to grootDataUri, "k" to fotoSleutel, "updatedAt" to FieldValue.serverTimestamp()),
-            SetOptions.merge(),
-        ).await()
+        if (grootDataUri.isNotEmpty() && grootDataUri.length <= 150_000) {
+            runCatching {
+                firestoreDb().collection("fotos").document(ik).set(
+                    mapOf("f" to grootDataUri, "k" to fotoSleutel),
+                ).await()
+            }
+        }
     }
 
     suspend fun verwijderProfielfoto() {
@@ -981,7 +1042,9 @@ class PouleState(
 
         luisteraars += db.collection("preds").addSnapshotListener { snap, err ->
             if (err != null || snap == null) return@addSnapshotListener
-            ruwPreds = snap.documents.associate { doc -> doc.id to leesPreds(doc.data) }
+            ruwPreds = snap.documents.associate { doc ->
+                doc.id to leesPreds(doc.getData(DocumentSnapshot.ServerTimestampBehavior.ESTIMATE))
+            }
             voegSamen()
         }
 
@@ -1006,7 +1069,7 @@ class PouleState(
                     theme = d["theme"] as? String ?: "auto",
                     accent = d["accent"] as? String ?: "telefoon",
                     startTab = d["startTab"] as? String ?: "thuis",
-                    fastFill = (d["fastFill"] as? Boolean) ?: true,
+                    fastFill = (d["quick"] as? Boolean) ?: (d["fastFill"] as? Boolean) ?: true,
                     notif = MeldingVoorkeuren.uitMap(d["notif"] as? Map<*, *>),
                 )
             }
@@ -1020,6 +1083,7 @@ class PouleState(
         luisteraars += db.collection("squads").addSnapshotListener { snap, err ->
             if (err != null || snap == null) return@addSnapshotListener
             selecties = snap.documents.associate { doc -> doc.id to leesSelectie(doc.data.orEmpty()) }
+            herbouwLiveStanden()
         }
 
         luisteraars += db.collection("live").addSnapshotListener { snap, err ->
@@ -1088,17 +1152,27 @@ class PouleState(
             herbouwLiveStanden()
         }
 
-        // verborgen deelnemers van dit account (`users/<uid>.verborgen`), één keer lezen
-        com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid?.let { uid ->
+        // verborgen deelnemers van dit account (`users/<uid>.verborgen`), inclusief offline-herstel
+        huidigUid()?.let { uid ->
             db.collection("users").document(uid).get().addOnSuccessListener { doc ->
-                val lijst = (doc.get("verborgen") as? List<*>)?.mapNotNull { it as? String }
-                if (lijst != null) bewaarVerborgenLokaal(lijst.take(20).toSet())
+                val lokaalGezet = prefs?.getBoolean("$PREF_VERBORGEN.gezet.$uid", false) == true
+                if (lokaalGezet) {
+                    val lokaal = verborgen.toList()
+                    db.collection("users").document(uid)
+                        .set(mapOf("verborgen" to lokaal), SetOptions.merge())
+                        .addOnSuccessListener { prefs.edit().putBoolean("$PREF_VERBORGEN.gezet.$uid", false).apply() }
+                } else {
+                    val lijst = (doc.get("verborgen") as? List<*>)?.mapNotNull { it as? String }
+                    bewaarVerborgenLokaal(lijst?.take(20)?.toSet() ?: emptySet(), gezet = false)
+                }
             }
         }
 
         luisteraars += db.collection("matchpreds").whereEqualTo("player", ik).addSnapshotListener { snap, err ->
             if (err != null || snap == null) return@addSnapshotListener
-            mpEigen = snap.documents.associate { it.id to (it.data ?: emptyMap<String, Any?>()) }
+            mpEigen = snap.documents.associate {
+                it.id to (it.getData(DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) ?: emptyMap<String, Any?>())
+            }
             voegSamen()
         }
     }
@@ -1125,7 +1199,9 @@ class PouleState(
             .whereLessThanOrEqualTo("kickoff", tot)
             .addSnapshotListener { snap, _ ->
                 if (snap == null) return@addSnapshotListener
-                mpBegonnen = snap.documents.associate { it.id to (it.data ?: emptyMap<String, Any?>()) }
+                mpBegonnen = snap.documents.associate {
+                    it.id to (it.getData(DocumentSnapshot.ServerTimestampBehavior.ESTIMATE) ?: emptyMap<String, Any?>())
+                }
                 voegSamen()
             }
         oud?.remove()
@@ -1231,7 +1307,7 @@ class PouleState(
         return h to a
     }
 
-    private fun volledigeNaam(n: String, club: String): String {
+    internal fun volledigeNaam(n: String, club: String): String {
         val t = n.trim()
         val hit = FS_NAAM_RE.matchEntire(t) ?: return t
         val achter = norm(hit.groupValues[1])

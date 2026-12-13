@@ -62,7 +62,13 @@ object Foutmelder {
     }
 
     internal fun melding(fout: Throwable, nu: Long = System.currentTimeMillis()): String {
-        val oorzaak = generateSequence(fout) { it.cause }.last()
+        val gezien = LinkedHashSet<Throwable>()
+        var oorzaak = fout
+        while (gezien.size < 20 && gezien.add(oorzaak)) {
+            val volgende = oorzaak.cause ?: break
+            if (volgende in gezien) break
+            oorzaak = volgende
+        }
         val regels = buildList {
             add("${fout::class.java.name}: ${fout.message.orEmpty()}".take(300))
             fout.stackTrace.take(25).forEach { add("  at $it") }
@@ -89,6 +95,24 @@ object Foutmelder {
         p.edit().putString(OPEN, melding(fout)).commit()
     }
 
+    private suspend fun postFout(basis: String, tok: String, body: String): Int = withContext(Dispatchers.IO) {
+        runCatching {
+            val c = URL("$basis/fout").openConnection() as HttpURLConnection
+            try {
+                c.requestMethod = "POST"
+                c.connectTimeout = 15_000
+                c.readTimeout = 20_000
+                c.doOutput = true
+                c.setRequestProperty("content-type", "application/json")
+                c.setRequestProperty("authorization", "Bearer $tok")
+                c.outputStream.use { it.write(body.toByteArray()) }
+                c.responseCode
+            } finally {
+                c.disconnect()
+            }
+        }.getOrDefault(0)
+    }
+
     /** Na het inloggen: een bewaarde crash naar poule-hulp sturen. Lukt het niet, dan de volgende keer opnieuw. */
     suspend fun verstuur(hulpUrl: String?) {
         val p = prefs ?: return
@@ -99,26 +123,15 @@ object Foutmelder {
             p.edit().remove(OPEN).apply()
             return
         }
-        val tok = runCatching { FirebaseAuth.getInstance().currentUser?.getIdToken(false)?.await()?.token }.getOrNull() ?: return
-        val st = withContext(Dispatchers.IO) {
-            runCatching {
-                val c = URL("$basis/fout").openConnection() as HttpURLConnection
-                try {
-                    c.requestMethod = "POST"
-                    c.connectTimeout = 15_000
-                    c.readTimeout = 20_000
-                    c.doOutput = true
-                    c.setRequestProperty("content-type", "application/json")
-                    c.setRequestProperty("authorization", "Bearer $tok")
-                    c.outputStream.use { it.write(body.toByteArray()) }
-                    c.responseCode
-                } finally {
-                    c.disconnect()
-                }
-            }.getOrDefault(0)
+        val gebruiker = FirebaseAuth.getInstance().currentUser ?: return
+        val tok = runCatching { gebruiker.getIdToken(false).await().token }.getOrNull() ?: return
+        var st = postFout(basis, tok, body)
+        if (st == 401 || st == 403) {
+            val nieuwTok = runCatching { gebruiker.getIdToken(true).await().token }.getOrNull()
+            if (nieuwTok != null && nieuwTok != tok) st = postFout(basis, nieuwTok, body)
         }
-        // verstuurd, of de server wil hem niet (te veel vandaag, onleesbaar): niet blijven proberen
-        if (st in 200..499) p.edit().remove(OPEN).apply()
+        // verstuurd, of de server wil hem niet (te veel vandaag, onleesbaar): niet blijven proberen (behalve 401/403)
+        if (st in 200..499 && st != 401 && st != 403) p.edit().remove(OPEN).apply()
     }
 
     /** Voor tests: de laatste stappen. */

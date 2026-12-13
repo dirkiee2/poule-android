@@ -93,6 +93,7 @@ fun ClubPagina(state: PouleState, club: String) {
                             selected = deel == d,
                             onClick = { deel = d },
                             shape = SegmentedButtonDefaults.itemShape(i, ClubDeel.entries.size),
+                            icon = {},
                             label = { Text(d.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         )
                     }

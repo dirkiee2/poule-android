@@ -120,16 +120,20 @@ fun PouleState.rondePlaatje(r: Int): RondePlaatje {
     val exact = mutableMapOf<String, Int>()
     data class Kandidaat(val p: String, val m: Wedstrijd, val c: PouleKern.Uitkomst, val s: String)
     var beste = mutableListOf<Kandidaat>()
-    for (m in gespeeld) {
-        for (p in spelers) {
-            val s = voorspelling(r, p)?.scores?.get(m.id)
-            if (s.isNullOrEmpty()) continue
-            val c = punten(r, m, p, liveMee = false) ?: continue
-            if (c.perfect) exact[p] = (exact[p] ?: 0) + 1
-            if (beste.isEmpty() || c.pts > beste[0].c.pts) {
-                beste = mutableListOf(Kandidaat(p, m, c, s))
-            } else if (c.pts == beste[0].c.pts) {
-                beste += Kandidaat(p, m, c, s)
+    val vJs = spelers.associateWith { voorspelling(r, it)?.alsJsonObject()?.toString() }
+    metKern {
+        for (m in gespeeld) {
+            val mJs = m.alsJsonObject().toString()
+            for (p in spelers) {
+                val s = voorspelling(r, p)?.scores?.get(m.id)
+                if (s.isNullOrEmpty()) continue
+                val c = uitlegJson(mJs, vJs[p]) ?: continue
+                if (c.perfect) exact[p] = (exact[p] ?: 0) + 1
+                if (beste.isEmpty() || c.pts > beste[0].c.pts) {
+                    beste = mutableListOf(Kandidaat(p, m, c, s))
+                } else if (c.pts == beste[0].c.pts) {
+                    beste += Kandidaat(p, m, c, s)
+                }
             }
         }
     }

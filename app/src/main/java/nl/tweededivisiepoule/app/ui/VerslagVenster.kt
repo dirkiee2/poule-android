@@ -3,6 +3,7 @@ package nl.tweededivisiepoule.app.ui
 import android.annotation.SuppressLint
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -127,7 +129,8 @@ fun VerslagInhoud(state: PouleState, r: Int, mid: String, starttab: Int = 0) {
                         selected = nu == t,
                         onClick = { tab = t },
                         shape = SegmentedButtonDefaults.itemShape(i, tabs.size),
-                        label = { Text(t.label, maxLines = 1) },
+                        icon = {},
+                        label = { Text(t.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                     )
                 }
             }
@@ -248,7 +251,8 @@ private fun Verloop(m: Wedstrijd, v: Verslag?, opSlot: Boolean) {
         for (e in ev) {
             if (!rust && e.minuut >= 46) {
                 rust = true
-                add(Regel.Scheiding(if (v?.rust.isNullOrEmpty()) "Rust" else "Rust · ${v?.rust}"))
+                val rustTekst = v?.rust.orEmpty()
+                add(Regel.Scheiding(if (rustTekst.isEmpty()) "Rust" else "Rust · $rustTekst"))
             }
             var stand: String? = null
             var isEerste = false
@@ -379,7 +383,11 @@ private fun GebeurtenisIcoon(k: String) {
         "eigen" -> Icon(Icons.Rounded.SportsSoccer, null, Modifier.size(18.dp), tint = sem.liveRood)
         "mis" -> Icon(Icons.Rounded.Close, null, Modifier.size(18.dp), tint = sem.liveRood)
         "geel" -> KaartjeVorm(rood = false)
-        "rood", "geelrood" -> KaartjeVorm(rood = true)
+        "rood" -> KaartjeVorm(rood = true)
+        "geelrood" -> Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            KaartjeVorm(rood = false, klein = true)
+            KaartjeVorm(rood = true, klein = true)
+        }
         "wissel" -> Icon(Icons.Rounded.SwapVert, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
         else -> Spacer(Modifier.size(18.dp))
     }
@@ -405,16 +413,24 @@ private fun kenmerken(ev: List<Gebeurtenis>, kant: String, naam: String): Kenmer
     return k
 }
 
+/** Zet formaties als `"4231"` of `"4-2-3-1"` netjes om naar `"4-2-3-1"`. */
+internal fun formatieLabel(formatie: String): String {
+    val cijfers = formatie.filter { it.isDigit() }
+    return if (cijfers.length >= 2) cijfers.toList().joinToString("-") else formatie.trim()
+}
+
 /** Basisspelers in linies: keeper, verdediging, middenveld, aanval (uit de formatie of de posities). */
-private fun linies(o: Opstelling): List<List<OpstellingSpeler>> {
+internal fun linies(o: Opstelling): List<List<OpstellingSpeler>> {
     val xi = o.basis
     if (xi.isEmpty()) return emptyList()
-    val form = o.formatie.split("-").mapNotNull { it.trim().toIntOrNull() }
+    val form = o.formatie.filter { it.isDigit() }.map { it.digitToInt() }.filter { it > 0 }
     if (form.isNotEmpty() && form.sum() == xi.size - 1) {
-        val uit = mutableListOf(listOf(xi.first()))
-        var i = 1
+        val keeper = xi.firstOrNull { it.p == "K" } ?: xi.first()
+        val veld = xi.filter { it !== keeper }
+        val uit = mutableListOf(listOf(keeper))
+        var i = 0
         for (n in form) {
-            uit += xi.subList(i, i + n)
+            uit += veld.subList(i, i + n)
             i += n
         }
         return uit
@@ -422,17 +438,24 @@ private fun linies(o: Opstelling): List<List<OpstellingSpeler>> {
     if (xi.all { it.p.isNotEmpty() }) {
         return listOf("K", "V", "M", "A").map { p -> xi.filter { it.p == p } }.filter { it.isNotEmpty() }
     }
-    val rest = xi.drop(1)
-    return listOf(listOf(xi.first()), rest.take(4), rest.drop(4).take(4), rest.drop(8))
+    val keeper = xi.firstOrNull { it.p == "K" } ?: xi.first()
+    val rest = xi.filter { it !== keeper }
+    return listOf(listOf(keeper), rest.take(4), rest.drop(4).take(4), rest.drop(8))
         .filter { it.isNotEmpty() }
 }
 
 @Composable
 private fun VeldKaart(m: Wedstrijd, o: Pair<Opstelling, Opstelling>, ev: List<Gebeurtenis>) {
+    val nav = LocalNavigatie.current
     val sem = LocalPouleKleuren.current
     val lijn = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
-    Kaart(titel = "Opstelling", onderTitel = listOf(o.first.formatie, o.second.formatie).filter { it.isNotEmpty() }
-        .takeIf { it.size == 2 }?.let { "${m.home} ${it[0]} · ${m.away} ${it[1]}" }) {
+    Kaart(
+        titel = "Opstelling",
+        onderTitel = listOf(formatieLabel(o.first.formatie), formatieLabel(o.second.formatie))
+            .filter { it.isNotEmpty() }
+            .takeIf { it.size == 2 }
+            ?.let { "${m.home} ${it[0]} · ${m.away} ${it[1]}" },
+    ) {
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
@@ -454,16 +477,22 @@ private fun VeldKaart(m: Wedstrijd, o: Pair<Opstelling, Opstelling>, ev: List<Ge
             val hoog = maxHeight
             // thuisploeg bovenaan (keeper bovenaan), uitploeg onderaan (keeper onderaan)
             listOf(Triple(o.first, "h", true), Triple(o.second, "a", false)).forEach { (opst, kant, boven) ->
+                val club = if (boven) m.home else m.away
                 val l = linies(opst)
                 l.forEachIndexed { li, spelers ->
                     val yFractie = if (boven) 0.06f + li * (0.40f / maxOf(1, l.size)) else 0.94f - li * (0.40f / maxOf(1, l.size))
-                    spelers.forEachIndexed { si, s ->
-                        val xFractie = (si + 1f) / (spelers.size + 1f)
+                    val rij = spelers.reversed()
+                    rij.forEachIndexed { si, s ->
+                        val xFractie = (si + 1f) / (rij.size + 1f)
                         val k = kenmerken(ev, kant, s.n)
                         Column(
                             modifier = Modifier
                                 .width(70.dp)
-                                .offset(x = breed * xFractie - 35.dp, y = hoog * yFractie - 18.dp),
+                                .offset(x = breed * xFractie - 35.dp, y = hoog * yFractie - 18.dp)
+                                .clip(MaterialTheme.shapes.extraSmall)
+                                .clickable(enabled = s.n.isNotEmpty(), role = Role.Button) {
+                                    nav.open(Pagina.Voetballer(club, s.n))
+                                },
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -643,7 +672,7 @@ private fun VideoKaart(videos: List<Video>) {
 private fun VideoSpeler(v: Video, sluit: () -> Unit) {
     Dialog(onDismissRequest = sluit, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = Modifier.fillMaxSize()) {
-            Column {
+            Column(Modifier.statusBarsPadding()) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
                     IconButton(onClick = sluit) { Icon(Icons.Rounded.Close, contentDescription = "Sluiten") }
                     Text(v.label, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -657,7 +686,9 @@ private fun VideoSpeler(v: Video, sluit: () -> Unit) {
                     factory = { ctx ->
                         WebView(ctx).apply {
                             settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
                             settings.mediaPlaybackRequiresUserGesture = false
+                            webViewClient = WebViewClient()
                             webChromeClient = WebChromeClient()
                             loadUrl(v.url + "/embed")
                         }

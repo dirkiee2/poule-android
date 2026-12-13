@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="sharedpref" path="poule_meldingen.xml" />
+    <exclude domain="sharedpref" path="poule_fouten.xml" />
+    <exclude domain="sharedpref" path="poule_widgets.xml" />
+</full-backup-content>

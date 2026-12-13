@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -25,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -102,6 +105,14 @@ fun StandScherm(
                 }
             }
         }
+        if (!state.geladen) {
+            item(key = "laden") {
+                Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            return@LazyColumn
+        }
         when (deel) {
             1 -> item(key = "statistieken") { StatistiekenDeel(state) }
             2 -> item(key = "weetjes") { WeetjesDeel(state) }
@@ -142,20 +153,22 @@ private fun StandModusWissel(officieel: Boolean, liveLabel: String, onOfficieel:
                 onClick = { onOfficieel(waarde) },
                 shape = SegmentedButtonDefaults.itemShape(index = i, count = 2),
                 icon = {},
-                label = { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
+                label = { Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun KaartKop(titel: @Composable () -> Unit, rechts: @Composable () -> Unit) {
-    Row(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.weight(1f)) { titel() }
+        Box { titel() }
         rechts()
     }
 }
@@ -170,14 +183,17 @@ private fun LiveStandKaart(state: PouleState, bezig: List<Int>, laatste: Int, on
     val rondes = bezig.joinToString(", ")
     val kopTitel = if (live) "Als het zo blijft" else "Tussenstand ronde $rondes"
     val met = if (live) "de live standen en " else ""
-    val na = if (laatste == 0) "–" else laatste.toString()
     Kaart {
         KaartKop(
             titel = { Text(kopTitel, style = MaterialTheme.typography.titleMedium, maxLines = 2) },
             rechts = { StandModusWissel(false, if (live) "Live" else "Tussenstand", onOfficieel) },
         )
         Text(
-            "Met ${met}de uitslagen van ronde $rondes die er al zijn. Pijltjes: verschil met de officiële stand na ronde $na.",
+            if (laatste > 0) {
+                "Met ${met}de uitslagen van ronde $rondes die er al zijn. Pijltjes: verschil met de officiële stand na ronde $laatste."
+            } else {
+                "Met ${met}de uitslagen van ronde $rondes die er al zijn."
+            },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -186,7 +202,7 @@ private fun LiveStandKaart(state: PouleState, bezig: List<Int>, laatste: Int, on
             rijen = rijen,
             kolomKoppen = listOf(bezig.joinToString("+") { "R$it" }),
             verschil = { x -> (plekNu[x.p] ?: x.rank) - x.rank },
-            toonVerschil = true,
+            toonVerschil = laatste > 0,
             cellen = { x -> listOf("+" + bezig.sumOf { r -> state.rondePunten(r, x.p, liveMee = true) }) },
         )
     }
@@ -269,7 +285,7 @@ private fun RondeMenu(na: Int, keuzes: List<Int>, onKies: (Int) -> Unit) {
                 .padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("Na ronde $na", style = MaterialTheme.typography.titleMedium, maxLines = 1)
+            Text("Na ronde $na", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Icon(Icons.Rounded.ArrowDropDown, contentDescription = "Andere ronde kiezen")
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -494,7 +510,7 @@ private fun GoudStip(maat: Dp) {
     Box(
         Modifier
             .size(maat)
-            .background(sem.exactGoudContainer, CircleShape)
+            .background(sem.goud, CircleShape)
             .border(1.dp, sem.exactOpGoudContainer.copy(alpha = 0.35f), CircleShape),
     )
 }

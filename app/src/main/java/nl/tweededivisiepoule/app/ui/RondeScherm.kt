@@ -184,6 +184,20 @@ fun RondeScherm(
             }
             return
         }
+        // Alle scores ingevuld: controleer ook of er bij een open WvdD nog een doelpuntenmaker ontbreekt
+        for (m in open) {
+            if (!m.isWvdD) continue
+            val (h, a) = state.vakjes(ronde, m)
+            val hi = h.toIntOrNull() ?: continue
+            val ai = a.toIntOrNull() ?: continue
+            val k = state.makerKeuze(ronde, m)
+            if ((hi > 0 && k.h.isBlank()) || (ai > 0 && k.a.isBlank())) {
+                val blok = blokken.firstOrNull { b -> b is Blok.Open && b.ms.any { it.id == m.id } } ?: return
+                val i = regels.indexOfFirst { it.first == blok.sleutel }
+                scope.launch { if (i >= 0) lijst.animateScrollToItem(i) }
+                return
+            }
+        }
     }
 
     when {
@@ -267,12 +281,13 @@ fun RondeScherm(
                     }
                     is Blok.Dicht -> regels += blok.sleutel to {
                         val m = blok.m
+                        val openGezet = uitgeklapt[m.id] ?: allesOpen
                         DichtKaart(
                             state = state,
                             ronde = ronde,
                             m = m,
-                            ingeklapt = parseScore(m.result) != null && !allesOpen && uitgeklapt[m.id] != true,
-                            wissel = { uitgeklapt[m.id] = uitgeklapt[m.id] != true },
+                            ingeklapt = parseScore(m.result) != null && !openGezet,
+                            wissel = { uitgeklapt[m.id] = !openGezet },
                         )
                     }
                 }
@@ -694,7 +709,9 @@ private fun OpenKaart(
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
             )
-            Text(Tijd.nogTekst(blok.aftrap - state.tikMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!Tijd.geenNieuweDatum(m0)) {
+                Text(Tijd.nogTekst(blok.aftrap - state.tikMs), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         Card(
             shape = MaterialTheme.shapes.large,

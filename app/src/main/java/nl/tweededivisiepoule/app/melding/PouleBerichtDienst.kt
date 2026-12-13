@@ -22,6 +22,6 @@ class PouleBerichtDienst : FirebaseMessagingService() {
     }
 
     override fun onNewToken(token: String) {
-        Registratie.nieuwToken(applicationContext, token)
+        Registratie.nieuwTokenSynchroon(applicationContext, token)
     }
 }

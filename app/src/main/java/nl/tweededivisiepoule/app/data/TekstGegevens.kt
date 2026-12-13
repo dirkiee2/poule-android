@@ -168,15 +168,19 @@ fun PouleState.samenvatting(r: Int): RondeSamenvatting {
     val rij = spelers.map { it to rondePunten(r, it, liveMee = false) }
         .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
     var beste = mutableListOf<RondeSamenvatting.Beste>()
-    for (m in wedstrijden(r)) {
-        if (parseScore(m.result) == null) continue
-        for (p in spelers) {
-            val s = voorspelling(r, p)?.scores?.get(m.id) ?: continue
-            val c = punten(r, m, p, liveMee = false) ?: continue
-            val b = RondeSamenvatting.Beste(p, m, c.pts, s)
-            when {
-                beste.isEmpty() || c.pts > beste[0].pts -> beste = mutableListOf(b)
-                c.pts == beste[0].pts -> beste += b
+    val vJs = spelers.associateWith { voorspelling(r, it)?.alsJsonObject()?.toString() }
+    metKern {
+        for (m in wedstrijden(r)) {
+            if (parseScore(m.result) == null) continue
+            val mJs = m.alsJsonObject().toString()
+            for (p in spelers) {
+                val s = voorspelling(r, p)?.scores?.get(m.id) ?: continue
+                val c = uitlegJson(mJs, vJs[p]) ?: continue
+                val b = RondeSamenvatting.Beste(p, m, c.pts, s)
+                when {
+                    beste.isEmpty() || c.pts > beste[0].pts -> beste = mutableListOf(b)
+                    c.pts == beste[0].pts -> beste += b
+                }
             }
         }
     }

@@ -122,6 +122,7 @@ import nl.tweededivisiepoule.app.data.seizoenHelft
 import nl.tweededivisiepoule.app.data.seizoenTitel
 import nl.tweededivisiepoule.app.data.seizoenVoorThuis
 import nl.tweededivisiepoule.app.data.seizoenZin
+import nl.tweededivisiepoule.app.data.volgVerslagenMetUitslag
 
 /*
  * "Jouw seizoen" (`openWrapped`/`wrSlides` in de webapp, `SeizoenVerhaal.swift` in de iPhone-app): schermvullende
@@ -185,8 +186,17 @@ fun SeizoenVerhaal(state: PouleState, p: String, soort: String, tot: Int) {
     LaunchedEffect(Unit) {
         state.volgSeizoen(prijzenId("half"))
         state.volgSeizoen(prijzenId("eind"))
+        state.volgVerslagenMetUitslag()
     }
-    val verhaal by produceState<Verhaal?>(null, p, soort, tot, state.seizoen[prijzenId(soort.ifEmpty { "half" })]) {
+    val verhaal by produceState<Verhaal?>(
+        null,
+        p,
+        soort,
+        tot,
+        state.seizoen[prijzenId("half")],
+        state.seizoen[prijzenId("eind")],
+        state.seizoen.keys.count { it.startsWith("verslag-") },
+    ) {
         value = withContext(Dispatchers.Default) { runCatching { state.maakVerhaal(p, soort, tot) }.getOrNull() }
     }
     BackHandler { nav.terug() }
@@ -242,8 +252,11 @@ fun SeizoenVerhaal(state: PouleState, p: String, soort: String, tot: Int) {
                 detectTapGestures(
                     onPress = {
                         pauze = true
-                        tryAwaitRelease()
-                        pauze = false
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            pauze = false
+                        }
                     },
                     onTap = { o ->
                         val slot = dias.getOrNull(i)?.soort == DiaSoort.SLOT
