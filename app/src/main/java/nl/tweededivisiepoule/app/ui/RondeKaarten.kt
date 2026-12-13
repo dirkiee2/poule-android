@@ -68,10 +68,13 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import nl.tweededivisiepoule.app.data.PouleState
@@ -424,14 +427,29 @@ private fun SpelerVak(state: PouleState, ronde: Int, m: Wedstrijd, p: String, li
                 if (m.isWvdD && v != null && score != null) {
                     val k = v.makers(m)
                     if (!(k.h.isBlank() && k.a.isBlank())) {
+                        val goed = sem.goedOpGroenContainer
+                        val normaal = MaterialTheme.colorScheme.onSurfaceVariant
                         Text(
-                            buildString {
-                                append(makerNaam(k.h))
-                                append(" / ")
-                                append(makerNaam(k.a))
+                            buildAnnotatedString {
+                                withStyle(
+                                    SpanStyle(
+                                        color = if (u?.hitH == true) goed else normaal,
+                                        fontWeight = if (u?.hitH == true) FontWeight.SemiBold else FontWeight.Normal,
+                                    ),
+                                ) {
+                                    append(makerNaam(k.h))
+                                }
+                                withStyle(SpanStyle(color = normaal)) { append(" / ") }
+                                withStyle(
+                                    SpanStyle(
+                                        color = if (u?.hitA == true) goed else normaal,
+                                        fontWeight = if (u?.hitA == true) FontWeight.SemiBold else FontWeight.Normal,
+                                    ),
+                                ) {
+                                    append(makerNaam(k.a))
+                                }
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (u?.hitH == true || u?.hitA == true) sem.goedOpGroenContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -493,28 +511,33 @@ fun RondePuntenKaart(state: PouleState, ronde: Int) {
                         "${plek + 1}",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = if (plek == 0) sem.exactOpGoudContainer else MaterialTheme.colorScheme.onSurface,
+                        color = if (plek == 0) sem.goud else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.width(30.dp),
                     )
                     SpelerAvatar(state.naam(p), state.foto(p), 24.dp, ik)
-                    Text(
-                        if (ik) "Jij" else state.naam(p),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = if (ik) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (p in winnaars) {
-                        Box(
-                            Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(sem.exactGoudContainer)
-                                .semantics { contentDescription = "rondewinst" },
+                    Row(
+                        Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            if (ik) "Jij" else state.naam(p),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = if (ik) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
+                        if (p in winnaars) {
+                            Box(
+                                Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(sem.goud)
+                                    .semantics { contentDescription = "rondewinst" },
+                            )
+                        }
                     }
-                    Spacer(Modifier.weight(1f))
                     Text("$pts", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

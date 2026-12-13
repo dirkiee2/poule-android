@@ -17,8 +17,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.AutoStories
-import androidx.compose.material.icons.rounded.CompareArrows
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -63,7 +63,7 @@ fun DeelnemerPagina(state: PouleState, p: String) {
     val nav = LocalNavigatie.current
     val st = state.deelnemerStats(p)
     val rij = state.standVan(p)
-    val seizoenKan = state.seizoenBeschikbaar() != null
+    val seizoen = state.seizoenBeschikbaar()
 
     PaginaSchil(
         titel = state.naam(p),
@@ -120,7 +120,7 @@ fun DeelnemerPagina(state: PouleState, p: String) {
                     }
                 }
             }
-            if (p != state.ik || seizoenKan) {
+            if (p != state.ik || seizoen != null) {
                 item(key = "knoppen") {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (p != state.ik) {
@@ -128,12 +128,15 @@ fun DeelnemerPagina(state: PouleState, p: String) {
                                 onClick = { nav.open(Pagina.Vergelijk(state.startRonde(), state.ik, p)) },
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Icon(Icons.Rounded.CompareArrows, null, Modifier.size(18.dp))
+                                Icon(Icons.AutoMirrored.Rounded.CompareArrows, null, Modifier.size(18.dp))
                                 Text("  Vergelijk met mij")
                             }
                         }
-                        if (seizoenKan) {
-                            OutlinedButton(onClick = { nav.open(Pagina.Seizoen(p)) }, modifier = Modifier.weight(1f)) {
+                        if (seizoen != null) {
+                            OutlinedButton(
+                                onClick = { nav.open(Pagina.Seizoen(p, seizoen.first, seizoen.second)) },
+                                modifier = Modifier.weight(1f),
+                            ) {
                                 Icon(Icons.Rounded.AutoStories, null, Modifier.size(18.dp))
                                 Text(if (p == state.ik) "  Jouw seizoen" else "  Seizoen")
                             }

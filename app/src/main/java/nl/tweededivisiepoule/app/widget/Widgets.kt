@@ -35,6 +35,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import androidx.datastore.preferences.core.Preferences
+import androidx.glance.currentState
+import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -147,14 +150,18 @@ private fun standTekst(w: WidgetWedstrijd) = w.stand?.replace("-", "–") ?: Tij
 @Composable
 fun VolgendeRondeInhoud(context: Context, g: WidgetGegevens, nu: Long, breed: Boolean = false) =
     Kaart(context, "poule://ronde?r=${g.ronde}") {
-        val open = g.volgendeAftrap != null
+        val aftrap = g.volgendeAftrap?.takeIf { it > nu }
         Kop("VOLGENDE RONDE")
-        if (!open) {
-            Text("Geen ronde open", style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold), maxLines = 1)
+        if (aftrap == null) {
+            Text(
+                if (g.volgendeAftrap != null) "Ronde ${g.ronde} bezig" else "Geen ronde open",
+                style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                maxLines = 1,
+            )
             return@Kaart
         }
         Text("Ronde ${g.ronde}", style = TextStyle(color = GlanceTheme.colors.onSurface, fontSize = 22.sp, fontWeight = FontWeight.Bold), maxLines = 1)
-        Klein(opSlotTekst(g.volgendeAftrap!!, nu))
+        Klein(opSlotTekst(aftrap, nu))
         Spacer(GlanceModifier.defaultWeight())
         if (breed) {
             Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -185,12 +192,19 @@ private fun Voortgang(g: WidgetGegevens) {
     }
 }
 
+@Composable
+private fun huidigeWidgetGegevens(context: Context): WidgetGegevens? {
+    val raw = currentState<Preferences>()[WidgetOpslag.GLANCE_SLEUTEL]
+    return WidgetOpslag.parseer(raw) ?: WidgetOpslag.lees(context)
+}
+
 class VolgendeRondeWidget : GlanceAppWidget() {
+    override val stateDefinition = PreferencesGlanceStateDefinition
     override val sizeMode = SizeMode.Responsive(setOf(SMAL, BREED))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val g = WidgetOpslag.lees(context)
         provideContent {
+            val g = huidigeWidgetGegevens(context)
             if (g == null) Leeg(context) else VolgendeRondeInhoud(context, g, System.currentTimeMillis(), LocalSize.current.width >= BREED.width)
         }
     }
@@ -232,9 +246,13 @@ fun StandInhoud(context: Context, g: WidgetGegevens) = Kaart(context, "poule://s
 }
 
 class StandWidget : GlanceAppWidget() {
+    override val stateDefinition = PreferencesGlanceStateDefinition
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val g = WidgetOpslag.lees(context)
-        provideContent { if (g == null) Leeg(context) else StandInhoud(context, g) }
+        provideContent {
+            val g = huidigeWidgetGegevens(context)
+            if (g == null) Leeg(context) else StandInhoud(context, g)
+        }
     }
 }
 
@@ -317,11 +335,12 @@ private fun JouwRegel(w: WidgetWedstrijd) {
 }
 
 class WvddWidget : GlanceAppWidget() {
+    override val stateDefinition = PreferencesGlanceStateDefinition
     override val sizeMode = SizeMode.Responsive(setOf(SMAL, BREED))
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val g = WidgetOpslag.lees(context)
         provideContent {
+            val g = huidigeWidgetGegevens(context)
             if (g == null) Leeg(context) else WvddInhoud(context, g.wvdd, System.currentTimeMillis(), LocalSize.current.width >= BREED.width)
         }
     }

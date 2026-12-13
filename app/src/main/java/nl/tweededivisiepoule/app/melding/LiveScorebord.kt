@@ -94,13 +94,22 @@ data class ScorebordStaat(
 object LiveScorebord {
     private const val ID = 4242
     private const val UUR = 3_600_000L
+    private const val PREFS = "poule_meldingen"
+    private const val LAATSTE_AT = "scorebordAt"
+
+    internal fun isNieuwer(at: Long?, laatsteAt: Long): Boolean = at == null || at >= laatsteAt
 
     fun vanServer(context: Context, data: Map<String, String>) {
         val ronde = data["ronde"]?.toIntOrNull() ?: return
+        val at = data["at"]?.toLongOrNull()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val laatste = prefs.getLong(LAATSTE_AT, 0L)
+        if (!isNieuwer(at, laatste)) return
         val staat = ScorebordStaat.lees(data["staat"].orEmpty()) ?: return
+        if (at != null) prefs.edit().putLong(LAATSTE_AT, at).apply()
         toon(context, ronde, staat, klaar = data["event"] == "end")
         // ook de widget "Wedstrijd van de Dag" bijwerken (wordt aangeroepen op een achtergronddraad van Firebase)
-        runCatching { runBlocking { WidgetOpslag.vanScorebord(context, staat) } }
+        runCatching { runBlocking { WidgetOpslag.vanScorebord(context, staat, ronde = ronde) } }
     }
 
     fun stop(context: Context) {

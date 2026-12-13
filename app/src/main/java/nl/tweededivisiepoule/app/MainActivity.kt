@@ -63,12 +63,19 @@ class MainActivity : ComponentActivity() {
 
     private fun leesVerzoek(intent: Intent?): LinkVerzoek? {
         intent ?: return null
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return null
+        val notifId = intent.getIntExtra(Meldingen.EXTRA_NOTIF_ID, 0)
+        if (notifId != 0) {
+            runCatching { androidx.core.app.NotificationManagerCompat.from(applicationContext).cancel(notifId) }
+        }
         intent.getStringExtra(Meldingen.EXTRA_URL)?.let { return LinkVerzoek.vanLink(it) }
+        intent.getStringExtra("url")?.let { return LinkVerzoek.vanLink(it) }
         return LinkVerzoek.vanUri(intent.data)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
         leesVerzoek(intent)?.let { verzoek = it }
     }
 
@@ -184,8 +191,9 @@ class MainActivity : ComponentActivity() {
                                 Registratie.bijwerken(applicationContext, fase.naam)
                             }
                         }
-                        // Terug in de app (misschien meldingen aangezet in de instellingen): opnieuw aanmelden
-                        LifecycleResumeEffect(fase.naam, fase.proef) {
+                        // Terug in de app: klok verversen en meldingen opnieuw aanmelden
+                        LifecycleResumeEffect(pouleState, fase.naam, fase.proef) {
+                            pouleState.verversTijd()
                             if (!fase.proef) scope.launch { Registratie.bijwerken(applicationContext, fase.naam) }
                             onPauseOrDispose {}
                         }
@@ -205,7 +213,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         // Sync profielthema zodra Firestore profiel geladen is (alleen als profiel iets anders heeft)
-                        LaunchedEffect(pouleState.mijnProfiel.theme, pouleState.mijnProfiel.accent, pouleState.mijnProfiel.startTab) {
+                        LaunchedEffect(pouleState.geladen, pouleState.mijnProfiel.theme, pouleState.mijnProfiel.accent, pouleState.mijnProfiel.startTab) {
                             if (!fase.proef && pouleState.geladen) {
                                 val pt = PouleThemaStand.voorId(pouleState.mijnProfiel.theme)
                                 val pa = PouleAccent.voorId(pouleState.mijnProfiel.accent)

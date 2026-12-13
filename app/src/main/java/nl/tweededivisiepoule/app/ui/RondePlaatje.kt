@@ -82,7 +82,7 @@ fun RondePlaatjeVenster(state: PouleState, r: Int, onSluit: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val laag = rememberGraphicsLayer()
-    val d = remember(r, state.geladen) { state.rondePlaatje(r) }
+    val d = remember(r, state.geladen, state.rondes, state.voorspellingen, state.profielen, state.verborgen) { state.rondePlaatje(r) }
     ModalBottomSheet(onDismissRequest = onSluit, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier
@@ -199,12 +199,12 @@ fun RondePlaatjeKaart(state: PouleState, d: RondePlaatje) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         Box(
                             Modifier
-                                .fillMaxWidth(maxOf(0.01f, x.pts.toFloat() / mx * 0.82f))
+                                .fillMaxWidth(maxOf(0.01f, x.pts.toFloat() / mx * 0.76f))
                                 .height(10.dp)
                                 .clip(RoundedCornerShape(3.dp))
                                 .background(if (x.pts == d.top && x.pts > 0) Goud else Balk),
                         )
-                        Text("${x.pts}", color = Wit, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text("${x.pts}", color = Wit, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                     }
                     Text(
                         if (x.exact > 0) "${x.exact}× exact" else "",

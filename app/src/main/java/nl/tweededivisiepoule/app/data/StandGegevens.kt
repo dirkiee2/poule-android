@@ -44,7 +44,8 @@ fun PouleState.watAls(): WatAls? {
         val e = extras[p]
         e != null && (e.standing.any { it.isNotBlank() } || e.topscorer.isNotBlank())
     }
-    if (heeftEindstand || tabel.none { it.gs > 0 } || !iemandVoorspeld) return null
+    val heeftDefinitieveStand = finale?.standing?.any { it.isNotBlank() } == true
+    if (heeftDefinitieveStand || tabel.none { it.gs > 0 } || !iemandVoorspeld) return null
     val volgorde = tabel.map { it.club }
     val leiders = topscorerLeiders()
     val leiderNamen = leiders.map { it.naam }
@@ -62,8 +63,7 @@ fun PouleState.watAls(): WatAls? {
     val ruw = basis.map { x ->
         val e = extras[x.p]
         val st = eindstandPunten(e?.standing.orEmpty(), volgorde)
-        val tv = e?.topscorer.orEmpty()
-        val ts = if (tv.isNotBlank() && leiderNamen.any { zelfdeNaam(tv, it) }) 30 else 0
+        val ts = if (leiderNamen.any { voorspeldDoor(it).contains(x.p) }) 30 else 0
         WatAlsRij(p = x.p, nu = x.pts, medals = x.medals, eindstand = st, topscorer = ts, nuPlek = x.rank)
     }.sortedWith { a, b ->
         when {

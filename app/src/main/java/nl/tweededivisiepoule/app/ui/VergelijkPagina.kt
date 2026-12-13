@@ -104,9 +104,9 @@ fun PouleState.vergelijkSeizoen(a: String, b: String): VergelijkSeizoen {
 /** Head-to-head: twee spelers naast elkaar, per wedstrijd van de ronde en over het seizoen (`vH2H`). */
 @Composable
 fun VergelijkPagina(state: PouleState, r0: Int, a0: String, b0: String) {
-    var r by rememberSaveable { mutableStateOf(r0) }
-    var a by rememberSaveable { mutableStateOf(a0) }
-    var b by rememberSaveable { mutableStateOf(b0) }
+    var r by rememberSaveable(r0, a0, b0) { mutableStateOf(r0) }
+    var a by rememberSaveable(r0, a0, b0) { mutableStateOf(a0) }
+    var b by rememberSaveable(r0, a0, b0) { mutableStateOf(b0) }
     val tegen = b.takeIf { it.isNotEmpty() && it != a && it in state.spelers } ?: state.standaardTegenstander(a)
     val rs = state.rondeNummers
     PaginaSchil(
@@ -122,7 +122,12 @@ fun VergelijkPagina(state: PouleState, r0: Int, a0: String, b0: String) {
     ) { binnen ->
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = binnen.calculateTopPadding() + 8.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = binnen.calculateTopPadding() + 8.dp,
+                bottom = binnen.calculateBottomPadding() + 32.dp,
+            ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item(key = "keuze") {

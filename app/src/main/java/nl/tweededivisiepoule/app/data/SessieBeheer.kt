@@ -139,7 +139,21 @@ class SessieBeheer(
                 val aiServer = snap.getBoolean("ai")
                 serverAi = aiServer
                 val lokaalKey = "poule.ai.$uid"
-                claudeMagNaam = aiServer ?: if (prefs.contains(lokaalKey)) prefs.getBoolean(lokaalKey, true) else true
+                val lokaalGezetKey = "poule.ai.gezet.$uid"
+                if (prefs.getBoolean(lokaalGezetKey, false)) {
+                    val lokaal = prefs.getBoolean(lokaalKey, true)
+                    claudeMagNaam = lokaal
+                    val velden = mutableMapOf<String, Any>("ai" to lokaal)
+                    if (aiServer != lokaal) velden["aiAt"] = FieldValue.serverTimestamp()
+                    runCatching {
+                        FirebaseFirestore.getInstance().collection("users").document(uid)
+                            .set(velden, SetOptions.merge()).await()
+                        serverAi = lokaal
+                        prefs.edit().putBoolean(lokaalGezetKey, false).apply()
+                    }
+                } else {
+                    claudeMagNaam = aiServer ?: if (prefs.contains(lokaalKey)) prefs.getBoolean(lokaalKey, true) else true
+                }
                 fase = SessieFase.Ingelogd(naam = naam, proef = false)
             } else {
                 fase = SessieFase.Koppelen
@@ -237,13 +251,17 @@ class SessieBeheer(
             return
         }
         val uid = runCatching { FirebaseAuth.getInstance().currentUser?.uid }.getOrNull() ?: return
-        prefs.edit().putBoolean("poule.ai.$uid", aan).apply()
+        prefs.edit()
+            .putBoolean("poule.ai.$uid", aan)
+            .putBoolean("poule.ai.gezet.$uid", true)
+            .apply()
         val velden = mutableMapOf<String, Any>("ai" to aan)
         if (serverAi != aan) velden["aiAt"] = FieldValue.serverTimestamp()
         runCatching {
             FirebaseFirestore.getInstance().collection("users").document(uid)
                 .set(velden, SetOptions.merge()).await()
             serverAi = aan
+            prefs.edit().putBoolean("poule.ai.gezet.$uid", false).apply()
         }
     }
 
@@ -270,11 +288,14 @@ class SessieBeheer(
 
     enum class Herinlog { GOOGLE, WACHTWOORD, GEEN }
 
+    /** Echt Firebase-account als de gebruiker is ingelogd (ook als hij tussendoor in de proefmodus kijkt). */
+    private fun echteGebruiker() =
+        if (heeftFirebase) runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull() else null
+
     /** Hoe moet dit account opnieuw bewijzen wie het is? */
     val herinlog: Herinlog
         get() {
-            if ((fase as? SessieFase.Ingelogd)?.proef == true || !heeftFirebase) return Herinlog.GEEN
-            val user = runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull() ?: return Herinlog.GEEN
+            val user = echteGebruiker() ?: return Herinlog.GEEN
             val providers = user.providerData.map { it.providerId }
             return when {
                 "google.com" in providers -> Herinlog.GOOGLE
@@ -287,19 +308,36 @@ class SessieBeheer(
     var verwijderFout by mutableStateOf<String?>(null)
 
     /**
+     * Start het verwijderen in de levensduur van [SessieBeheer], zodat het sluiten van het venster na
+     * `user.delete()` het opruimen en de bevestigingsmelding niet afbreekt.
+     */
+    fun startVerwijderAccount(
+        activity: Activity?,
+        hulpUrl: String?,
+        ookVoorspellingen: Boolean,
+        wachtwoord: String,
+        onKlaar: () -> Unit,
+    ) {
+        if (verwijderBezig) return
+        scope.launch {
+            if (verwijderAccount(activity, hulpUrl, ookVoorspellingen, wachtwoord)) onKlaar()
+        }
+    }
+
+    /**
      * Wist het account. Volgorde zoals in de iPhone-app: opnieuw inloggen, `users/<uid>` van de server lezen
      * (mislukt dat: stoppen), `POST <hulpUrl>/verwijder` (alleen met koppeling), pas daarna dit toestel afmelden,
      * het account wissen en uitloggen. Geeft `true` als het account weg is.
      */
     suspend fun verwijderAccount(activity: Activity?, hulpUrl: String?, ookVoorspellingen: Boolean, wachtwoord: String): Boolean {
         verwijderFout = null
-        if ((fase as? SessieFase.Ingelogd)?.proef == true) {
-            stopProef()
-            melding = "Je account is verwijderd."
-            return true
-        }
-        val user = if (heeftFirebase) runCatching { FirebaseAuth.getInstance().currentUser }.getOrNull() else null
+        val user = echteGebruiker()
         if (user == null) {
+            if ((fase as? SessieFase.Ingelogd)?.proef == true) {
+                stopProef()
+                melding = "Je account is verwijderd."
+                return true
+            }
             verwijderFout = VERWIJDER_MISLUKT
             return false
         }
@@ -310,7 +348,11 @@ class SessieBeheer(
                 when (herinlog) {
                     Herinlog.GOOGLE -> {
                         val act = activity ?: throw IllegalStateException("Opnieuw inloggen met Google lukte niet.")
-                        val token = googleToken(act, alleenBekend = true)
+                        val token = try {
+                            googleToken(act, alleenBekend = true)
+                        } catch (_: androidx.credentials.exceptions.NoCredentialException) {
+                            googleToken(act, alleenBekend = false)
+                        }
                         user.reauthenticate(GoogleAuthProvider.getCredential(token, null)).await()
                     }
                     Herinlog.WACHTWOORD -> {
@@ -335,15 +377,25 @@ class SessieBeheer(
             if (speler.isNotBlank()) {
                 var basis = hulpUrl.orEmpty()
                 if (basis.isBlank()) basis = leesHulpUrl()
-                if (basis.isBlank() || !verwijderOpServer(basis, ookVoorspellingen, user.getIdToken(false).await().token.orEmpty())) {
-                    if (verwijderFout == null) verwijderFout = VERWIJDER_MISLUKT
+                val foutTekst = if (basis.isBlank()) {
+                    VERWIJDER_MISLUKT
+                } else {
+                    verwijderOpServer(basis, ookVoorspellingen, user.getIdToken(false).await().token.orEmpty())
+                }
+                if (foutTekst != null) {
+                    verwijderFout = foutTekst
                     return false
                 }
             }
             // 4. dit toestel afmelden, 5. account wissen, 6. uitloggen
             Registratie.afmelden(context)
             user.delete().await()
-            prefs.edit().remove("poule.ai.${user.uid}").apply()
+            prefs.edit()
+                .remove("poule.ai.${user.uid}")
+                .remove("poule.ai.gezet.${user.uid}")
+                .remove("poule.verborgen.${user.uid}")
+                .remove("poule.verborgen.gezet.${user.uid}")
+                .apply()
             runCatching { FirebaseAuth.getInstance().signOut() }
             serverAi = null
             email = ""
@@ -351,6 +403,7 @@ class SessieBeheer(
             melding = "Je account is verwijderd."
             return true
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             verwijderFout = leesbareFout(e)
             return false
         } finally {
@@ -362,25 +415,32 @@ class SessieBeheer(
         FirebaseFirestore.getInstance().collection("season").document("app").get().await().getString("hulpUrl").orEmpty()
     }.getOrDefault("")
 
-    /** `POST <hulpUrl>/verwijder`; toont de `fout` van de server als die er is. */
-    private suspend fun verwijderOpServer(basis: String, ookVoorspellingen: Boolean, token: String): Boolean =
+    /** `POST <hulpUrl>/verwijder`; geeft null terug bij succes, anders de fouttekst voor de speler. */
+    private suspend fun verwijderOpServer(basis: String, ookVoorspellingen: Boolean, token: String): String? =
         withContext(Dispatchers.IO) {
-            if (token.isBlank()) return@withContext false
+            if (token.isBlank()) return@withContext VERWIJDER_MISLUKT
             runCatching {
                 val con = URL(basis.trimEnd('/') + "/verwijder").openConnection() as HttpURLConnection
-                con.requestMethod = "POST"
-                con.connectTimeout = 30_000
-                con.readTimeout = 30_000
-                con.doOutput = true
-                con.setRequestProperty("content-type", "application/json")
-                con.setRequestProperty("authorization", "Bearer $token")
-                con.outputStream.use { it.write("""{"ookVoorspellingen":$ookVoorspellingen}""".toByteArray()) }
-                val code = con.responseCode
-                if (code == 200) return@runCatching true
-                val antwoord = runCatching { con.errorStream?.bufferedReader()?.readText().orEmpty() }.getOrDefault("")
-                verwijderFout = Regex(""""fout"\s*:\s*"([^"]*)"""").find(antwoord)?.groupValues?.get(1) ?: VERWIJDER_MISLUKT
-                false
-            }.getOrDefault(false)
+                try {
+                    con.requestMethod = "POST"
+                    con.connectTimeout = 30_000
+                    con.readTimeout = 30_000
+                    con.doOutput = true
+                    con.setRequestProperty("content-type", "application/json")
+                    con.setRequestProperty("authorization", "Bearer $token")
+                    con.outputStream.use { it.write("""{"ookVoorspellingen":$ookVoorspellingen}""".toByteArray()) }
+                    val code = con.responseCode
+                    if (code == 200) return@runCatching null
+                    val antwoord = runCatching { (con.errorStream ?: con.inputStream)?.bufferedReader()?.use { it.readText() }.orEmpty() }.getOrDefault("")
+                    runCatching {
+                        val obj = kotlinx.serialization.json.Json.parseToJsonElement(antwoord)
+                        (obj as? kotlinx.serialization.json.JsonObject)?.get("fout")
+                            ?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.content
+                    }.getOrNull()?.takeIf { it.isNotBlank() } ?: VERWIJDER_MISLUKT
+                } finally {
+                    con.disconnect()
+                }
+            }.getOrDefault(VERWIJDER_MISLUKT)
         }
 
     private suspend fun googleToken(activity: Activity, alleenBekend: Boolean): String {

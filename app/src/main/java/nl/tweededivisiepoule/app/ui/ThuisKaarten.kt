@@ -229,9 +229,9 @@ fun ThuisVolgendeKaart(state: PouleState, onOpenRonde: (Int) -> Unit) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             WvddLabel()
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ClubKnop(wv.home, vet = true)
+                ClubKnop(wv.home, vet = true, modifier = Modifier.weight(1f, fill = false))
                 Text("–")
-                ClubKnop(wv.away, vet = true)
+                ClubKnop(wv.away, vet = true, modifier = Modifier.weight(1f, fill = false))
             }
             Uitleg("${Tijd.datumKort(wv.date)} · ${tijdVan(wv)}")
         }

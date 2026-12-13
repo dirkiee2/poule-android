@@ -59,8 +59,9 @@ fun PouleState.volgReacties(r: Int) {
     }
     val db = db()
     reactieVolg[r] = spelers.map { p ->
-        db.collection("reacties").document(reactieId(r, p)).addSnapshotListener { snap, _ ->
-            val d = snap?.data
+        db.collection("reacties").document(reactieId(r, p)).addSnapshotListener { snap, err ->
+            if (err != null || snap == null) return@addSnapshotListener
+            val d = snap.data
             val ronde = (reacties[r] ?: emptyMap()).toMutableMap()
             if (d == null) ronde.remove(p) else ronde[p] = Reactie.lees(d)
             reacties = reacties + (r to ronde)
@@ -113,7 +114,12 @@ suspend fun PouleState.zetEmoji(r: Int, mid: String, naar: String, emoji: String
     val weg = mijnEmoji(r, mid, naar) == emoji
     val mijn = reacties[r]?.get(ik) ?: Reactie()
     zetLokaal(r, mijn.copy(e = if (weg) mijn.e - sleutel else mijn.e + (sleutel to emoji)))
-    schrijfReactie(r, mapOf("e" to mapOf(sleutel to if (weg) FieldValue.delete() else emoji)))
+    try {
+        schrijfReactie(r, mapOf("e" to mapOf(sleutel to if (weg) FieldValue.delete() else emoji)))
+    } catch (e: Exception) {
+        zetLokaal(r, mijn)
+        throw e
+    }
 }
 
 /** Opmerking plaatsen of wijzigen (hooguit 140 tekens); leeg = weghalen. */
@@ -121,10 +127,15 @@ suspend fun PouleState.zetOpmerking(r: Int, mid: String, tekst: String) {
     val t = tekst.trim().take(MAX_OPMERKING)
     val mijn = reacties[r]?.get(ik) ?: Reactie()
     zetLokaal(r, mijn.copy(c = if (t.isEmpty()) mijn.c - mid else mijn.c + (mid to Opmerking(t, System.currentTimeMillis()))))
-    schrijfReactie(
-        r,
-        mapOf("c" to mapOf(mid to if (t.isEmpty()) FieldValue.delete() else mapOf("t" to t, "at" to FieldValue.serverTimestamp()))),
-    )
+    try {
+        schrijfReactie(
+            r,
+            mapOf("c" to mapOf(mid to if (t.isEmpty()) FieldValue.delete() else mapOf("t" to t, "at" to FieldValue.serverTimestamp()))),
+        )
+    } catch (e: Exception) {
+        zetLokaal(r, mijn)
+        throw e
+    }
 }
 
 // ---------- Melden en verbergen ----------
@@ -188,21 +199,28 @@ suspend fun PouleState.verberg(p: String, aan: Boolean): String? {
         nieuw -= p
     }
     if (nieuw == verborgen) return null
-    bewaarVerborgenLokaal(nieuw)
+    bewaarVerborgenLokaal(nieuw, gezet = true)
     if (!proef) {
-        val uid = FirebaseAuth.getInstance().currentUser?.uid
+        val uid = huidigUid()
         if (uid != null) {
             runCatching {
                 db().collection("users").document(uid).set(mapOf("verborgen" to nieuw.toList()), SetOptions.merge()).await()
+                bewaarVerborgenLokaal(nieuw, gezet = false)
             }
         }
     }
     return null
 }
 
-/** Scherpe profielfoto (720×720) uit `fotos/<naam>`, pas geladen als iemand hem groot bekijkt. */
+/** Scherpe profielfoto (720×720) uit `fotos/<naam>`, pas geladen als hij bij de huidige kleine foto hoort. */
 suspend fun PouleState.groteFoto(p: String): String? {
     if (proef || p in verborgen) return null
-    return runCatching { db().collection("fotos").document(p).get().await().getString("f") }
-        .getOrNull()?.takeIf { it.startsWith("data:image/") && it.length <= 150_000 }
+    val klein = foto(p)
+    if (klein.isEmpty()) return null
+    val verwacht = nl.tweededivisiepoule.app.ui.fotoSleutel(klein)
+    return runCatching {
+        val doc = db().collection("fotos").document(p).get().await()
+        if (doc.getString("k") != verwacht) return@runCatching null
+        doc.getString("f")
+    }.getOrNull()?.takeIf { it.startsWith("data:image/") && it.length <= 150_000 }
 }

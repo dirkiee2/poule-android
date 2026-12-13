@@ -43,7 +43,14 @@ fun PouleState.rondeVerloop(r: Int): List<VerloopMoment> {
     for (m in ms) {
         val ko = Tijd.aftrap(m)
         val isLive = parseScore(m.result) == null && !handmatigLive
-        val fs = if (handmatigLive) emptyList() else leesGebeurtenissen(liveFs[m.id]?.get("ev"))
+        val fs = if (handmatigLive) {
+            emptyList()
+        } else {
+            leesGebeurtenissen(liveFs[m.id]?.get("ev")).map { e ->
+                val club = if (e.s == "a") m.away else m.home
+                e.copy(p = if (e.p.isEmpty()) "" else volledigeNaam(e.p, club))
+            }
+        }
         val ev = if (isLive) {
             fs
         } else {

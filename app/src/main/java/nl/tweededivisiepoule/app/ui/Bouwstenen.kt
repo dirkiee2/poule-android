@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -149,7 +150,7 @@ fun KaartjeVorm(rood: Boolean, klein: Boolean = false) {
         modifier = Modifier
             .size(width = if (klein) 8.dp else 10.dp, height = if (klein) 11.dp else 14.dp)
             .clip(RoundedCornerShape(2.dp))
-            .background(if (rood) sem.liveRood else sem.exactGoudContainer),
+            .background(if (rood) sem.liveRood else sem.goud),
     )
 }
 
@@ -223,12 +224,17 @@ fun Uitleg(tekst: String, modifier: Modifier = Modifier) {
 
 /** Klein chipje met tekst (minuten, doelpunten…). */
 @Composable
-fun MiniChip(modifier: Modifier = Modifier, inhoud: @Composable RowScope.() -> Unit) {
+fun MiniChip(
+    modifier: Modifier = Modifier,
+    achtergrond: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    voorgrond: Color = MaterialTheme.colorScheme.onSurface,
+    inhoud: @Composable RowScope.() -> Unit,
+) {
     Surface(
         modifier = modifier,
         shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        color = achtergrond,
+        contentColor = voorgrond,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),

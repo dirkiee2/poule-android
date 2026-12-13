@@ -1,7 +1,7 @@
 package nl.tweededivisiepoule.app.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -233,7 +233,7 @@ private fun StandGrafiek(
                 detectTapGestures { o -> kies(rondes[(o.x / size.width * (rondes.size - 1)).let { Math.round(it) }.coerceIn(0, rondes.lastIndex)]) }
             }
             .pointerInput(rondes) {
-                detectDragGestures { c, _ -> kies(rondes[(c.position.x / size.width * (rondes.size - 1)).let { Math.round(it) }.coerceIn(0, rondes.lastIndex)]) }
+                detectHorizontalDragGestures { c, _ -> kies(rondes[(c.position.x / size.width * (rondes.size - 1)).let { Math.round(it) }.coerceIn(0, rondes.lastIndex)]) }
             },
     ) {
         val pad = 10f

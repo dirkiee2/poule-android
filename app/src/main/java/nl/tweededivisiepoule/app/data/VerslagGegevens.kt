@@ -190,11 +190,18 @@ fun PouleState.verslag(r: Int, m: Wedstrijd): Verslag? {
         val st = (f["st"] as? Number)?.toInt() ?: 0
         val stage = (f["stage"] as? Number)?.toInt() ?: 0
         val staat = if (st == 3) "klaar" else if (stage == 38) "rust" else "bezig"
+        val ev = leesGebeurtenissen(f["ev"]).map { e ->
+            val club = if (e.s == "a") m.away else m.home
+            e.copy(
+                p = if (e.p.isEmpty()) "" else volledigeNaam(e.p, club),
+                x = if (e.x.isEmpty()) "" else volledigeNaam(e.x, club),
+            )
+        }
         return Verslag(
             staat = staat,
             score = parseScore(f["score"] as? String),
             rust = "",
-            gebeurtenissen = leesGebeurtenissen(f["ev"]),
+            gebeurtenissen = ev,
             opstelling = opst,
             bron = "Flashscore",
             url = "",

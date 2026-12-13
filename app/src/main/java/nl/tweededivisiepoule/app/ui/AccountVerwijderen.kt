@@ -37,7 +37,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
 import nl.tweededivisiepoule.app.data.SessieBeheer
 
 /**
@@ -54,7 +53,6 @@ fun AccountVerwijderenVenster(
     metSchakelaar: Boolean = true,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var ookVoorspellingen by remember { mutableStateOf(false) }
     var wachtwoord by remember { mutableStateOf("") }
     var bevestig by remember { mutableStateOf(false) }
@@ -139,9 +137,7 @@ fun AccountVerwijderenVenster(
                     onClick = {
                         bevestig = false
                         val s = sessie ?: return@TextButton
-                        scope.launch {
-                            if (s.verwijderAccount(context.vindActivity(), hulpUrl, ookVoorspellingen, wachtwoord)) onSluit()
-                        }
+                        s.startVerwijderAccount(context.vindActivity(), hulpUrl, ookVoorspellingen, wachtwoord) { onSluit() }
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) { Text("Ja, verwijder mijn account") }
