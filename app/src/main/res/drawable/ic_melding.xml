@@ -1,24 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Klein meldingsicoon (statusbalk): de bal uit het monochrome app-icoon, uitgesneden op 24 dp. -->
+<!-- Klein meldingsicoon (statusbalk): zelfde ring en 5 voetbalvlakken als het app-icoon, op 24 dp. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="56"
-    android:viewportHeight="56">
-    <group android:translateX="-26" android:translateY="-26">
-        <path
-            android:fillColor="#00000000"
-            android:pathData="M54,29 A25,25 0 1,1 53.99,29 Z"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeWidth="3.5" />
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M54,44.5 L62.8,50.9 L59.4,61.2 L48.6,61.2 L45.2,50.9 Z" />
-        <path
-            android:fillColor="#00000000"
-            android:pathData="M54,44.5 L54,30 M62.8,50.9 L76,46 M59.4,61.2 L68,73 M48.6,61.2 L40,73 M45.2,50.9 L32,46"
-            android:strokeColor="#FFFFFFFF"
-            android:strokeLineCap="round"
-            android:strokeWidth="2.8" />
-    </group>
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M 22.500,12.000 A 10.500,10.500 0 1,0 1.500,12.000 A 10.500,10.500 0 1,0 22.500,12.000 Z M 21.116,12.000 A 9.116,9.116 0 1,1 2.884,12.000 A 9.116,9.116 0 1,1 21.116,12.000 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M 14.575,10.420 L 12.707,9.062 Q 12.421,8.855 12.421,8.502 L 12.421,6.391 Q 12.421,6.038 12.714,5.841 L 15.106,4.227 Q 15.308,4.090 15.532,4.188 A 8.574,8.574 0 0,1 18.338,6.226 Q 18.500,6.409 18.433,6.644 L 17.637,9.418 Q 17.540,9.757 17.205,9.866 L 15.196,10.519 Q 14.861,10.628 14.575,10.420 Z M 14.298,13.961 L 15.012,11.764 Q 15.121,11.429 15.457,11.320 L 17.465,10.667 Q 17.800,10.558 18.078,10.775 L 20.352,12.552 Q 20.545,12.702 20.521,12.945 A 8.574,8.574 0 0,1 19.450,16.244 Q 19.326,16.454 19.082,16.463 L 16.198,16.564 Q 15.845,16.576 15.638,16.290 L 14.397,14.582 Q 14.189,14.297 14.298,13.961 Z M 10.845,14.792 L 13.155,14.792 Q 13.508,14.792 13.715,15.077 L 14.956,16.786 Q 15.164,17.071 15.043,17.402 L 14.056,20.114 Q 13.973,20.344 13.734,20.396 A 8.574,8.574 0 0,1 10.266,20.396 Q 10.027,20.344 9.944,20.114 L 8.957,17.402 Q 8.836,17.071 9.044,16.786 L 10.285,15.077 Q 10.492,14.792 10.845,14.792 Z M 8.988,11.764 L 9.702,13.961 Q 9.811,14.297 9.603,14.582 L 8.362,16.290 Q 8.155,16.576 7.802,16.564 L 4.918,16.463 Q 4.674,16.454 4.550,16.244 A 8.574,8.574 0 0,1 3.479,12.945 Q 3.455,12.702 3.648,12.552 L 5.922,10.775 Q 6.200,10.558 6.535,10.667 L 8.543,11.320 Q 8.879,11.429 8.988,11.764 Z M 11.293,9.062 L 9.425,10.420 Q 9.139,10.628 8.804,10.519 L 6.795,9.866 Q 6.460,9.757 6.363,9.418 L 5.567,6.644 Q 5.500,6.409 5.662,6.226 A 8.574,8.574 0 0,1 8.468,4.188 Q 8.692,4.090 8.894,4.227 L 11.286,5.841 Q 11.579,6.038 11.579,6.391 L 11.579,8.502 Q 11.579,8.855 11.293,9.062 Z" />
 </vector>
